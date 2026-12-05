@@ -5,6 +5,7 @@
 //! and xclip on X11 to ensure GIFs are pasted as files (text/uri-list) rather than raw bytes or text.
 //! This is required for rich media pasting in apps like Discord/Chrome on Linux.
 
+use crate::clipsync_notify::{self, Item as PendingPaste};
 use crate::session;
 use arboard::Clipboard;
 use std::collections::hash_map::DefaultHasher;
@@ -118,9 +119,11 @@ impl ClipboardHandler {
         let mut clipboard =
             Clipboard::new().map_err(|e| format!("Failed to initialize clipboard: {}", e))?;
 
-        clipboard
-            .set_text(uri_trimmed)
-            .map_err(|e| format!("Failed to set clipboard text: {}", e))?;
+        // A GIF is only put here to be pasted: tell clipsync first (the download is over).
+        clipsync_notify::paste(PendingPaste::Text(uri_trimmed.to_string()), || {
+            clipboard.set_text(uri_trimmed)
+        })
+        .map_err(|e| format!("Failed to set clipboard text: {}", e))?;
 
         #[cfg(target_os = "linux")]
         {
@@ -176,10 +179,11 @@ impl ClipboardHandler {
     /// Fallback: Just put the text URL on the clipboard.
     fn copy_url_fallback(url: &str) -> Result<(), String> {
         eprintln!("[GifManager] Fallback: Setting clipboard to URL text");
-        Clipboard::new()
-            .map_err(|e| e.to_string())?
-            .set_text(url)
-            .map_err(|e| e.to_string())
+        let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+        clipsync_notify::paste(PendingPaste::Text(url.to_string()), || {
+            clipboard.set_text(url)
+        })
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -249,7 +253,11 @@ pub fn paste_gif_to_clipboard(url: &str) -> Result<(), String> {
 
 /// Helper for external use if needed (legacy support)
 pub fn copy_url_to_clipboard(url: &str) -> Result<(), String> {
-    ClipboardHandler::copy_url_fallback(url)
+    // A copy, not a paste: clipsync is not told.
+    Clipboard::new()
+        .map_err(|e| e.to_string())?
+        .set_text(url)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

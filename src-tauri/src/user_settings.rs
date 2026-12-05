@@ -70,6 +70,15 @@ pub struct UserSettings {
     /// `start_at_login_wanted`. Only `set_start_at_login` writes it.
     #[serde(default)]
     pub start_at_login: Option<bool>,
+
+    // --- clipsync ---
+    /// "Tell clipsync not to sync pastes": run `clipsync ignore-next` before each paste.
+    #[serde(default = "default_true")]
+    pub tell_clipsync_about_pastes: bool,
+
+    /// Path of the clipsync command; empty means find `clipsync` on PATH.
+    #[serde(default)]
+    pub clipsync_command: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -117,6 +126,8 @@ impl Default for UserSettings {
             always_on_top: true,
             close_on_typing_when_unfocused: true,
             start_at_login: None,
+            tell_clipsync_about_pastes: true,
+            clipsync_command: String::new(),
         }
     }
 }

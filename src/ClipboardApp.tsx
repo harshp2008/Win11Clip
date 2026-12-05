@@ -32,6 +32,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   always_on_top: true,
   close_on_typing_when_unfocused: true,
   start_at_login: null,
+  tell_clipsync_about_pastes: true,
+  clipsync_command: '',
 }
 
 /**

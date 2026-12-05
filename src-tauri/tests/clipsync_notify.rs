@@ -1,0 +1,354 @@
+//! The "this is a paste" notice to clipsync, against a fake `clipsync` and a fake clipboard.
+//! Nothing here runs the real clipsync or touches the real clipboard.
+
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use std::ffi::OsString;
+use std::fs;
+use std::io::Cursor;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use win11clip_lib::clipsync_notify::{
+    find_command, notify, paste_with_notice, Item, LastImage, Notice, Probe, BUDGET,
+};
+use win11clip_lib::user_settings::UserSettings;
+
+/// A new directory inside `target/`, holding a link named `clipsync` to the fake.
+struct Fake {
+    dir: PathBuf,
+}
+
+impl Fake {
+    fn new(name: &str) -> Self {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "{name}-{}-{}",
+            std::process::id(),
+            stamp.as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-clipsync.sh");
+        symlink(script, dir.join("clipsync")).unwrap();
+        Self { dir }
+    }
+
+    fn command(&self) -> PathBuf {
+        self.dir.join("clipsync")
+    }
+
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(self.dir.join("calls"))
+            .map(|text| text.lines().map(str::to_string).collect())
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Default)]
+struct Board {
+    text: Option<String>,
+    image: Option<(usize, usize, Vec<u8>)>,
+    delay: Option<Duration>,
+}
+
+impl Probe for Board {
+    fn text(&mut self) -> Option<String> {
+        if let Some(delay) = self.delay {
+            thread::sleep(delay);
+        }
+        self.text.clone()
+    }
+
+    fn image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        self.image.clone()
+    }
+}
+
+fn holding(text: &str) -> Board {
+    Board {
+        text: Some(text.to_string()),
+        ..Board::default()
+    }
+}
+
+fn text(value: &str) -> Item {
+    Item::Text(value.to_string())
+}
+
+/// Generous, so a loaded test machine does not turn a pass into a timeout.
+const ROOMY: Duration = Duration::from_secs(5);
+
+#[test]
+fn it_is_called_exactly_once_and_before_the_clipboard_write() {
+    let fake = Fake::new("order");
+    let command = fake.command();
+    // The write sees what had been recorded by the time it ran.
+    let seen_by_the_write = paste_with_notice(
+        &LastImage::default(),
+        true,
+        Some(&command),
+        text("CLIPSYNC-TEST-1"),
+        holding("something else"),
+        || fake.calls(),
+    );
+    assert_eq!(seen_by_the_write, ["ignore-next"]);
+    assert_eq!(fake.calls(), ["ignore-next"]);
+}
+
+#[test]
+fn the_setting_off_means_no_call_and_the_paste_still_runs() {
+    let fake = Fake::new("off");
+    let command = fake.command();
+    let item = text("a");
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            false,
+            Some(&command),
+            item.clone(),
+            holding("b"),
+            ROOMY
+        ),
+        Notice::Off
+    );
+    assert!(paste_with_notice(
+        &LastImage::default(),
+        false,
+        Some(&command),
+        item,
+        holding("b"),
+        || true
+    ));
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_missing_command_does_not_stop_the_paste() {
+    let gone = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-such-clipsync");
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            Some(&gone),
+            text("a"),
+            Board::default(),
+            ROOMY
+        ),
+        Notice::NotStarted
+    );
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            None,
+            text("a"),
+            Board::default(),
+            ROOMY
+        ),
+        Notice::NoCommand
+    );
+    assert!(paste_with_notice(
+        &LastImage::default(),
+        true,
+        Some(&gone),
+        text("a"),
+        Board::default(),
+        || true
+    ));
+    assert!(paste_with_notice(
+        &LastImage::default(),
+        true,
+        None,
+        text("a"),
+        Board::default(),
+        || true
+    ));
+}
+
+#[test]
+fn a_nonzero_exit_does_not_stop_the_paste() {
+    let fake = Fake::new("exit");
+    fs::write(fake.dir.join("exit-code"), "2").unwrap();
+    let command = fake.command();
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            Some(&command),
+            text("a"),
+            Board::default(),
+            ROOMY
+        ),
+        Notice::Failed(Some(2))
+    );
+    assert!(paste_with_notice(
+        &LastImage::default(),
+        true,
+        Some(&command),
+        text("a"),
+        Board::default(),
+        || true
+    ));
+}
+
+#[test]
+fn a_hanging_command_is_killed_and_the_paste_goes_on_within_the_budget() {
+    let fake = Fake::new("hang");
+    fs::write(fake.dir.join("hang"), "").unwrap();
+    let command = fake.command();
+    let started = Instant::now();
+    let written = paste_with_notice(
+        &LastImage::default(),
+        true,
+        Some(&command),
+        text("a"),
+        Board::default(),
+        || true,
+    );
+    let took = started.elapsed();
+    assert!(written);
+    // The fake sleeps 5 s. The slack over the budget is for a loaded machine.
+    assert!(took < Duration::from_secs(2), "paste held up for {took:?}");
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            Some(&command),
+            text("a"),
+            Board::default(),
+            BUDGET
+        ),
+        Notice::TimedOut
+    );
+}
+
+#[test]
+fn a_clipboard_that_does_not_answer_does_not_hold_up_the_paste() {
+    let fake = Fake::new("slow-board");
+    let board = Board {
+        delay: Some(Duration::from_secs(5)),
+        ..holding("a")
+    };
+    let started = Instant::now();
+    let notice = notify(
+        &LastImage::default(),
+        true,
+        Some(&fake.command()),
+        text("a"),
+        board,
+        ROOMY,
+    );
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(notice, Notice::Told);
+}
+
+#[test]
+fn text_already_on_the_clipboard_is_not_announced() {
+    let fake = Fake::new("same-text");
+    let command = fake.command();
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            Some(&command),
+            text("a"),
+            holding("a"),
+            ROOMY
+        ),
+        Notice::Unchanged
+    );
+    assert!(fake.calls().is_empty());
+    // The same text next to an image: clipsync reads the image, so the paste changes it.
+    let with_image = Board {
+        image: Some((1, 1, vec![0, 0, 0, 255])),
+        ..holding("a")
+    };
+    assert_eq!(
+        notify(
+            &LastImage::default(),
+            true,
+            Some(&command),
+            text("a"),
+            with_image,
+            ROOMY
+        ),
+        Notice::Told
+    );
+    assert_eq!(fake.calls(), ["ignore-next"]);
+}
+
+#[test]
+fn an_image_is_skipped_only_when_this_app_put_it_there_last() {
+    let pixels = image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
+    let mut png = Cursor::new(Vec::new());
+    pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let item = Item::Image(BASE64.encode(png.into_inner()));
+    let board = Board {
+        image: Some((2, 2, pixels.into_raw())),
+        ..Board::default()
+    };
+    let fake = Fake::new("image");
+    let last = LastImage::default();
+    let command = fake.command();
+    // Same pixels, but another program put them there: its bytes may differ.
+    assert_eq!(
+        notify(
+            &last,
+            true,
+            Some(&command),
+            item.clone(),
+            board.clone(),
+            ROOMY
+        ),
+        Notice::Told
+    );
+    assert_eq!(
+        notify(&last, true, Some(&command), item.clone(), board, ROOMY),
+        Notice::Unchanged
+    );
+    // Pasted last, but something else is on the clipboard now.
+    assert_eq!(
+        notify(&last, true, Some(&command), item, holding("a"), ROOMY),
+        Notice::Told
+    );
+    assert_eq!(fake.calls(), ["ignore-next", "ignore-next"]);
+}
+
+#[test]
+fn the_command_is_the_configured_one_or_found_on_path_or_in_local_bin() {
+    let on_path = Fake::new("find-path");
+    let home = Fake::new("find-home");
+    let local_bin = home.dir.join(".local/bin");
+    fs::create_dir_all(&local_bin).unwrap();
+    symlink(on_path.command(), local_bin.join("clipsync")).unwrap();
+    let path: OsString = std::env::join_paths(["relative".into(), on_path.dir.clone()]).unwrap();
+
+    let find = |configured: &str, path: Option<&OsString>| {
+        find_command(configured, path.map(|p| p.as_os_str()), Some(&home.dir))
+    };
+    assert_eq!(find("", Some(&path)), Some(on_path.command()));
+    assert_eq!(find("  ", None), Some(local_bin.join("clipsync")));
+    assert_eq!(
+        find("~/.local/bin/clipsync", Some(&path)),
+        Some(local_bin.join("clipsync"))
+    );
+    // An explicit path that does not work is not replaced by another program.
+    assert_eq!(find("/no/such/clipsync", Some(&path)), None);
+    assert_eq!(find("relative/clipsync", Some(&path)), None);
+    let plain = home.dir.join("not-executable");
+    fs::write(&plain, "").unwrap();
+    fs::set_permissions(&plain, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(find(plain.to_str().unwrap(), Some(&path)), None);
+    assert_eq!(find_command("", None, None), None);
+}
+
+#[test]
+fn the_setting_is_on_by_default_and_in_older_settings_files() {
+    assert!(UserSettings::default().tell_clipsync_about_pastes);
+    assert_eq!(UserSettings::default().clipsync_command, "");
+    let older =
+        r#"{"theme_mode":"system","dark_background_opacity":0.7,"light_background_opacity":0.7}"#;
+    let settings: UserSettings = serde_json::from_str(older).unwrap();
+    assert!(settings.tell_clipsync_about_pastes);
+    assert_eq!(settings.clipsync_command, "");
+}

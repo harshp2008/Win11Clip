@@ -15,6 +15,7 @@ use win11clip_lib::adaptive_dock;
 use win11clip_lib::app_id::{APP_ID, COMMAND_NAME, DATA_DIR_NAME, DISPLAY_NAME};
 use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
+use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
 use win11clip_lib::config_manager::{resolve_window_position, ConfigManager};
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
 use win11clip_lib::focus_manager::x11_robust_activate;
@@ -306,7 +307,13 @@ async fn paste_item(
     match item {
         Some(item) => {
             // 1. Write cleanly to in-memory clipboard
-            {
+            let pending = match &item.content {
+                ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
+                ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
+                ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
+            };
+            // clipsync is told first, so that this paste is not sent to other devices.
+            clipsync_notify::paste(pending, || {
                 let mut manager = state.clipboard_manager.lock();
                 manager
                     .prepare_item_for_paste(&item)
@@ -314,7 +321,8 @@ async fn paste_item(
                 // Notify frontend of history change (item moved to top)
                 let history = manager.get_history();
                 let _ = app.emit("history-sync", &history);
-            }
+                Ok::<(), String>(())
+            })?;
 
             let is_text = matches!(
                 item.content,
@@ -361,11 +369,11 @@ async fn paste_text(
     }
 
     // 1. Write text cleanly to in-memory clipboard
-    {
+    clipsync_notify::paste(PendingPaste::Text(text.clone()), || {
         let mut manager = state.clipboard_manager.lock();
         manager.mark_text_as_pasted(&text);
-        manager.set_text_robust(&text)?;
-    }
+        manager.set_text_robust(&text)
+    })?;
 
     PasteHelper::execute_paste_pipeline(&app, shift_held.unwrap_or(false)).await?;
 

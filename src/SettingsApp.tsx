@@ -30,6 +30,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   always_on_top: true,
   close_on_typing_when_unfocused: true,
   start_at_login: null,
+  tell_clipsync_about_pastes: true,
+  clipsync_command: '',
 }
 
 type ThemeMode = 'system' | 'dark' | 'light'
@@ -710,6 +712,41 @@ function SettingsApp() {
                 isDark={isDark}
               />
             </div>
+          </div>
+
+          <div
+            className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium">Tell clipsync not to sync pastes</div>
+                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
+                  Pasting from history stays on this computer. Does nothing without clipsync.
+                </div>
+              </div>
+              <Switch
+                checked={settings.tell_clipsync_about_pastes}
+                onChange={() => handleToggle('tell_clipsync_about_pastes')}
+                isDark={isDark}
+              />
+            </div>
+            <input
+              type="text"
+              aria-label="Path of the clipsync command"
+              placeholder="clipsync command (empty: find it automatically)"
+              value={settings.clipsync_command}
+              disabled={!settings.tell_clipsync_about_pastes}
+              onChange={(e) =>
+                setSettings((prev) => ({ ...prev, clipsync_command: e.target.value }))
+              }
+              onBlur={() => saveSettings(settings)}
+              className={clsx(
+                'mt-2 w-full rounded-lg border px-3 py-1.5 text-xs outline-none disabled:opacity-50',
+                isDark
+                  ? 'bg-white/5 border-white/10 text-gray-200'
+                  : 'bg-white border-gray-200 text-gray-700'
+              )}
+            />
           </div>
 
           <StartAtLoginRow isDark={isDark} />
