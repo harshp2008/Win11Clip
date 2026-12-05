@@ -97,7 +97,7 @@ export function useClipboardHistory() {
   const pasteItem = useCallback(
     async (id: string, shiftHeld: boolean = false) => {
       try {
-        await invoke('paste_item', { id, shift_held: shiftHeld })
+        await invoke('paste_item', { id, shiftHeld })
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err)
         console.warn('[useClipboardHistory] Paste failed, refreshing history:', errorMessage)
