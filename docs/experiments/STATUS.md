@@ -55,7 +55,7 @@ other things.
 | B23 | open | Images over about 16 MB silently never reach the clipboard |
 | B24 | fixed in `ef49934`, not installed | Target window never saved on the Super+V path |
 | B25 | fixed by B24, not installed | Emoji, symbol and kaomoji cannot paste into terminals |
-| B26 | open | `deploy_extension.sh` copies to a different path than the one in use |
+| B26 | open | `scripts/deploy-extension.sh` (was `deploy_extension.sh` at the root) copies to a different path than the one in use |
 | B27 | open | `test_is_adaptive_dock_installed` depends on the machine |
 | B28 | fixed in `bb36abb`, not installed | Super+V while a picker is open: Enter does not paste the first item |
 | B29 | closed: removed at Harsh's request (2026-12-24, this branch) | Setting "Close on Background Typing" was read nowhere (did nothing) |
