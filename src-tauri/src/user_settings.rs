@@ -85,6 +85,11 @@ pub struct UserSettings {
     /// Path of the clipsync command; empty means find `clipsync` on PATH.
     #[serde(default)]
     pub clipsync_command: String,
+
+    /// "Show clipsync activity": follow clipsync's status feed for incoming-image placeholders,
+    /// the device each item came from and "Send to devices". Read-only on clipsync's side.
+    #[serde(default = "default_true")]
+    pub show_clipsync_activity: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -135,6 +140,7 @@ impl Default for UserSettings {
             start_at_login: None,
             tell_clipsync_about_pastes: true,
             clipsync_command: String::new(),
+            show_clipsync_activity: true,
         }
     }
 }
@@ -314,6 +320,17 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn show_clipsync_activity_is_on_by_default_and_for_old_files() {
+        assert!(UserSettings::default().show_clipsync_activity);
+        let mut file = serde_json::to_value(UserSettings::default()).unwrap();
+        file.as_object_mut()
+            .unwrap()
+            .remove("show_clipsync_activity");
+        let old: UserSettings = serde_json::from_value(file).unwrap();
+        assert!(old.show_clipsync_activity);
     }
 
     #[test]

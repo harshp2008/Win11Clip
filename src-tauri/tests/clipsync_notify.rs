@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use win11clip_lib::clipsync_notify::{
-    find_command, notify, paste_with_notice, Item, LastImage, Notice, Probe, BUDGET,
+    find_command, notify, paste_with_notice, send_again, Item, LastImage, Notice, Probe, BUDGET,
 };
 use win11clip_lib::user_settings::UserSettings;
 
@@ -351,4 +351,112 @@ fn the_setting_is_on_by_default_and_in_older_settings_files() {
     let settings: UserSettings = serde_json::from_str(older).unwrap();
     assert!(settings.tell_clipsync_about_pastes);
     assert_eq!(settings.clipsync_command, "");
+}
+
+// -- "Send to devices" over the control socket -------------------------------------------------
+
+fn nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}
+
+/// A fake control socket answering each request line from `replies`, in order. Returns the
+/// lines it was sent once `replies` is used up.
+fn fake_socket(replies: &[&str]) -> (PathBuf, thread::JoinHandle<Vec<String>>) {
+    use std::io::{BufRead, BufReader, Write};
+    // A socket path must stay short (108 bytes), so not under target/.
+    let path = std::env::temp_dir().join(format!("w11c-{}-{}.sock", std::process::id(), nanos()));
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let replies: Vec<String> = replies.iter().map(|r| r.to_string()).collect();
+    let socket = path.clone();
+    let server = thread::spawn(move || {
+        let mut seen = Vec::new();
+        for reply in replies {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            seen.push(line.trim_end().to_string());
+            stream.write_all(format!("{reply}\n").as_bytes()).unwrap();
+        }
+        let _ = fs::remove_file(&socket);
+        seen
+    });
+    (path, server)
+}
+
+#[test]
+fn send_again_writes_the_item_after_ignore_next_then_sends() {
+    let (socket, server) = fake_socket(&["0 armed", "0 sent"]);
+    let mut wrote = false;
+    let answer = send_again(
+        &LastImage::default(),
+        &socket,
+        text("hello"),
+        holding("something else"),
+        || {
+            wrote = true;
+            Ok(())
+        },
+    );
+    assert_eq!(answer, Ok("sent".into()));
+    assert!(wrote);
+    assert_eq!(server.join().unwrap(), ["ignore-next", "send"]);
+}
+
+#[test]
+fn send_again_skips_ignore_next_when_the_clipboard_already_holds_it() {
+    let (socket, server) = fake_socket(&["0 sent"]);
+    let answer = send_again(
+        &LastImage::default(),
+        &socket,
+        text("hello"),
+        holding("hello"),
+        || panic!("nothing to write"),
+    );
+    assert_eq!(answer, Ok("sent".into()));
+    assert_eq!(server.join().unwrap(), ["send"]);
+}
+
+#[test]
+fn send_again_reports_clipsync_refusals_and_writes_nothing_when_unarmed() {
+    let (socket, server) = fake_socket(&["4 something broke"]);
+    let answer = send_again(
+        &LastImage::default(),
+        &socket,
+        text("hello"),
+        Board::default(),
+        || panic!("must not write when ignore-next was refused"),
+    );
+    assert_eq!(answer, Err("clipsync: something broke".into()));
+    assert_eq!(server.join().unwrap(), ["ignore-next"]);
+
+    let (socket, server) = fake_socket(&["0 armed", "4 paused: nothing is sent"]);
+    let answer = send_again(
+        &LastImage::default(),
+        &socket,
+        text("x"),
+        Board::default(),
+        || Ok(()),
+    );
+    assert_eq!(answer, Err("paused: nothing is sent".into()));
+    server.join().unwrap();
+}
+
+#[test]
+fn send_again_without_clipsync_is_an_error_not_a_hang() {
+    let fake = Fake::new("send-again-none");
+    let started = Instant::now();
+    let answer = send_again(
+        &LastImage::default(),
+        &fake.dir.join("missing.sock"),
+        text("x"),
+        Board::default(),
+        || panic!("nothing to write"),
+    );
+    assert!(answer.unwrap_err().contains("not running"));
+    assert!(started.elapsed() < Duration::from_secs(2));
 }

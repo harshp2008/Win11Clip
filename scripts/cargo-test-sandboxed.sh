@@ -15,12 +15,14 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-mkdir -p "$sandbox"/{.config,.local/share,.local/state,.cache}
+mkdir -p "$sandbox"/{.config,.local/share,.local/state,.cache,tmp,run}
+chmod 700 "$sandbox/run"
 
 cd "$repo/src-tauri"
 env HOME="$sandbox" \
   XDG_CONFIG_HOME="$sandbox/.config" XDG_DATA_HOME="$sandbox/.local/share" \
   XDG_STATE_HOME="$sandbox/.local/state" XDG_CACHE_HOME="$sandbox/.cache" \
+  TMPDIR="$sandbox/tmp" XDG_RUNTIME_DIR="$sandbox/run" CLIPSYNC_CONTROL_SOCKET= \
   CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
   PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH" \
   DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent GSETTINGS_BACKEND=memory \

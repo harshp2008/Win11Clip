@@ -5,6 +5,7 @@ pub mod adaptive_dock;
 pub mod app_id;
 pub mod autostart_manager;
 pub mod clipboard_manager;
+pub mod clipsync_feed;
 pub mod clipsync_notify;
 pub mod config_manager;
 pub mod emoji_manager;

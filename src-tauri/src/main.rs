@@ -15,6 +15,7 @@ use win11clip_lib::adaptive_dock;
 use win11clip_lib::app_id::{APP_ID, COMMAND_NAME, DATA_DIR_NAME, DISPLAY_NAME};
 use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
+use win11clip_lib::clipsync_feed::{self, Feed, Kind as FeedKind};
 use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
 use win11clip_lib::config_manager::{resolve_window_position, ConfigManager};
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
@@ -118,9 +119,67 @@ pub struct AppState {
     /// the virtual device still allows two commands to swap clipboard content
     /// before either chord is emitted.
     paste_gate: tokio::sync::Mutex<()>,
+    /// What clipsync's status feed says (clipsync_feed.rs).
+    clipsync_feed: Arc<Mutex<Feed>>,
 }
 
+/// The "Show clipsync activity" setting, kept here so the feed thread need not read the file.
+static CLIPSYNC_FEED_ON: AtomicBool = AtomicBool::new(true);
+
 // --- Commands ---
+
+/// What clipsync's feed shows now: devices and incoming-image placeholders.
+#[tauri::command]
+fn get_clipsync_view(state: State<'_, AppState>) -> clipsync_feed::View {
+    state.clipsync_feed.lock().view()
+}
+
+/// Closes an incoming-image placeholder (or its failure).
+#[tauri::command]
+fn dismiss_clipsync_pending(app: AppHandle, state: State<'_, AppState>, id: u64) {
+    let mut feed = state.clipsync_feed.lock();
+    if feed.dismiss(id) {
+        let _ = app.emit("clipsync-feed", feed.view());
+    }
+}
+
+/// "Send to devices": puts the item on the clipboard and asks clipsync to send it.
+/// Returns clipsync's answer, such as `sent`.
+#[tauri::command]
+async fn send_item_to_devices(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
+    let _paste_guard = state.paste_gate.lock().await;
+    let socket = clipsync_feed::socket_path().ok_or("clipsync is not running")?;
+    let item = state
+        .clipboard_manager
+        .lock()
+        .get_item(&id)
+        .cloned()
+        .ok_or("that item is no longer in the history")?;
+    let pending = match &item.content {
+        ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
+        ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
+        ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
+    };
+    let manager = state.clipboard_manager.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        clipsync_notify::send_again_now(&socket, pending, || {
+            let mut manager = manager.lock();
+            manager
+                .prepare_item_for_paste(&item)
+                .map_err(|e| e.to_string())?;
+            let _ = app.emit("history-sync", &manager.get_history());
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    println!("[clipsync] send to devices: {result:?}");
+    result
+}
 
 #[tauri::command]
 fn get_history(state: State<AppState>) -> Vec<ClipboardItem> {
@@ -219,6 +278,7 @@ fn set_user_settings(
     // older copy of the settings must not overwrite it.
     new_settings.start_at_login = manager.load().start_at_login;
     manager.save(&new_settings)?;
+    CLIPSYNC_FEED_ON.store(new_settings.show_clipsync_activity, Ordering::SeqCst);
 
     // Update clipboard manager's max history size if it changed
     {
@@ -1021,7 +1081,41 @@ fn handle_window_moved_for_wayland(
 
 // --- Background Listeners ---
 
-fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<ClipboardManager>>) {
+/// Follows clipsync's status feed and tells the windows when it changes (clipsync_feed.rs).
+fn start_clipsync_feed(app: AppHandle, feed: Arc<Mutex<Feed>>) {
+    std::thread::spawn(move || {
+        clipsync_feed::follow(
+            clipsync_feed::socket_path,
+            || CLIPSYNC_FEED_ON.load(Ordering::SeqCst),
+            &feed,
+            |view| {
+                let _ = app.emit("clipsync-feed", view);
+            },
+            || false,
+        )
+    });
+}
+
+/// The device a new clipboard item of `kind` came from, if clipsync just delivered one.
+fn claim_source(
+    app: &AppHandle,
+    feed: &Mutex<Feed>,
+    kind: FeedKind,
+) -> Option<clipsync_feed::ItemSource> {
+    let mut feed = feed.lock();
+    let shown_before = feed.view().pending.len();
+    let source = feed.claim(kind, std::time::Instant::now());
+    if feed.view().pending.len() != shown_before {
+        let _ = app.emit("clipsync-feed", feed.view());
+    }
+    source
+}
+
+fn start_clipboard_watcher(
+    app: AppHandle,
+    clipboard_manager: Arc<Mutex<ClipboardManager>>,
+    feed: Arc<Mutex<Feed>>,
+) {
     std::thread::spawn(move || {
         let mut last_text_hash: Option<u64> = None;
         let mut last_image_hash: Option<u64> = None;
@@ -1056,6 +1150,7 @@ fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<Clipboar
 
                         // Try to get HTML content for rich text support
                         let html = manager.get_current_html();
+                        manager.set_next_source(claim_source(&app, &feed, FeedKind::Text));
 
                         if let Some(item) = manager.add_text(text, html) {
                             let _ = app.emit("clipboard-changed", &item);
@@ -1069,6 +1164,7 @@ fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<Clipboar
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
+                    manager.set_next_source(claim_source(&app, &feed, FeedKind::Image));
                     if let Some(item) = manager.add_image(image_data, hash) {
                         let _ = app.emit("clipboard-changed", &item);
                     }
@@ -1178,6 +1274,9 @@ fn main() {
 
     let config_manager = Arc::new(Mutex::new(ConfigManager::new(base_dir)));
 
+    CLIPSYNC_FEED_ON.store(user_settings.show_clipsync_activity, Ordering::SeqCst);
+    let clipsync_feed = Arc::new(Mutex::new(Feed::default()));
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         // Global shortcut plugin for cross-platform hotkeys
@@ -1228,6 +1327,7 @@ fn main() {
             config_manager: config_manager.clone(),
             is_mouse_inside: is_mouse_inside.clone(),
             paste_gate: tokio::sync::Mutex::new(()),
+            clipsync_feed: clipsync_feed.clone(),
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
@@ -1446,7 +1546,12 @@ fn main() {
                 _ => {}
             });
 
-            start_clipboard_watcher(app_handle.clone(), clipboard_manager.clone());
+            start_clipboard_watcher(
+                app_handle.clone(),
+                clipboard_manager.clone(),
+                clipsync_feed.clone(),
+            );
+            start_clipsync_feed(app_handle.clone(), clipsync_feed.clone());
 
             // Start theme change listener (D-Bus event-based, more efficient than polling)
             {
@@ -1512,6 +1617,9 @@ fn main() {
             toggle_pin,
             paste_item,
             paste_text,
+            get_clipsync_view,
+            dismiss_clipsync_pending,
+            send_item_to_devices,
             get_recent_emojis,
             paste_gif_from_url,
             finish_paste,
