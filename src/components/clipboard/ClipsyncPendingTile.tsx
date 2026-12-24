@@ -46,7 +46,12 @@ export function ClipsyncPendingTile({
           )}
         </div>
         <div className="flex-1 min-w-0">
-          <div className={clsx('text-sm', isDark ? 'text-win11-text-primary' : 'text-win11Light-text-primary')}>
+          <div
+            className={clsx(
+              'text-sm',
+              isDark ? 'text-win11-text-primary' : 'text-win11Light-text-primary'
+            )}
+          >
             {failed ? 'Image did not arrive' : 'Image arriving…'}
           </div>
           {!failed && (
@@ -57,13 +62,17 @@ export function ClipsyncPendingTile({
               )}
             />
           )}
-          <span className={clsx('text-xs mt-1 flex items-center gap-1.5 whitespace-nowrap', tertiary)}>
+          <span
+            className={clsx('text-xs mt-1 flex items-center gap-1.5 whitespace-nowrap', tertiary)}
+          >
             <span
               className="inline-block w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: deviceColor(pending.source.color) }}
             />
             <span className="truncate">from {pending.source.name}</span>
-            {pending.bytes > 0 && <span className="opacity-70">· {formatBytes(pending.bytes)}</span>}
+            {pending.bytes > 0 && (
+              <span className="opacity-70">· {formatBytes(pending.bytes)}</span>
+            )}
           </span>
           {failed && (
             <span className={clsx('text-xs mt-0.5 block opacity-70', tertiary)}>

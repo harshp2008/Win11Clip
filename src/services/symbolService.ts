@@ -31,7 +31,7 @@ const SYMBOL_CATEGORIES = [
 export type SymbolCategory = (typeof SYMBOL_CATEGORIES)[number]
 
 // prettier-ignore
-const SYMBOLS: SymbolItem[] = symbolsData as SymbolItem[];
+const SYMBOLS: SymbolItem[] = symbolsData as SymbolItem[]
 
 export function getSymbols(category?: string | null, searchQuery?: string): SymbolItem[] {
   let filtered = SYMBOLS
