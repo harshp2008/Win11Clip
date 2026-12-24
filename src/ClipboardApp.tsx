@@ -353,12 +353,16 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
       {/* Scrollable content area */}
       <div
         ref={contentContainerRef}
+        // A new scroll box, with the theme in its own class, when the theme changes: WebKit
+        // keeps the scrollbar style it made the box with (index.css, scrollbar-dark).
+        key={isDark ? 'dark' : 'light'}
         className={clsx(
           'flex-1',
           // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
           activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
             ? 'overflow-hidden'
-            : 'overflow-y-auto scrollbar-win11'
+            : 'overflow-y-auto scrollbar-win11',
+          isDark && 'scrollbar-dark'
         )}
       >
         {renderContent()}

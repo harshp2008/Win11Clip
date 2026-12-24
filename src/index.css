@@ -91,11 +91,16 @@ body {
     background: rgba(0, 0, 0, 0.35);
   }
 
-  :root.dark .scrollbar-win11::-webkit-scrollbar-thumb {
+  /* The dark thumb: by the box's own scrollbar-dark class (ClipboardApp), not only :root.dark.
+     WebKit styles a scrollbar when its box is created and does not restyle it when an
+     ancestor's class changes, so a box made before the root got .dark kept the black thumb. */
+  :root.dark .scrollbar-win11::-webkit-scrollbar-thumb,
+  .scrollbar-win11.scrollbar-dark::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.32);
   }
 
-  :root.dark .scrollbar-win11::-webkit-scrollbar-thumb:hover {
+  :root.dark .scrollbar-win11::-webkit-scrollbar-thumb:hover,
+  .scrollbar-win11.scrollbar-dark::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.5);
   }
 
