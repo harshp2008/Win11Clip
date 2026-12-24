@@ -612,6 +612,11 @@ pub fn gnome_extension_force_pin() -> Result<(), String> {
     Ok(())
 }
 
+/// The id of the window that has focus now, as window-calls reports it.
+pub fn wayland_focused_window_id() -> Option<u64> {
+    wc_call_list().ok()?.iter().find(|w| w.focus).map(|w| w.id)
+}
+
 /// Looks up the clipboard window ID from the live window list.
 /// Matches the clipboard history main window (handling both wrapper and binary names).
 pub fn wayland_get_clipboard_window_id() -> Result<u64, String> {

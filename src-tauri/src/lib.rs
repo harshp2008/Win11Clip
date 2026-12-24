@@ -12,6 +12,7 @@ pub mod focus_manager;
 pub mod gif_manager;
 pub mod ibus_hotkey;
 pub mod input_simulator;
+pub mod keep_open;
 pub mod legacy_data;
 pub mod paste_sync;
 pub mod permission_checker;

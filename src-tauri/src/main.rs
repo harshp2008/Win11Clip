@@ -25,6 +25,7 @@ use win11clip_lib::focus_manager::{
     wayland_get_saved_window_id, wayland_save_focused_window_id, wayland_set_keep_above,
 };
 use win11clip_lib::input_simulator::simulate_paste_keystroke;
+use win11clip_lib::keep_open;
 use win11clip_lib::permission_checker;
 use win11clip_lib::rendering_env;
 use win11clip_lib::session::is_wayland;
@@ -356,10 +357,18 @@ async fn paste_text(
     state: State<'_, AppState>,
     text: String,
     item_type: Option<String>,
-    _hide_window: Option<bool>, // Ignored: we always do single-shot paste-and-close now
+    // The pickers send `false`: keep the popup open (see keep_open.rs). History pastes and
+    // older callers send nothing and close the popup as always.
+    hide_window: Option<bool>,
     shift_held: Option<bool>,
 ) -> Result<(), String> {
     let _paste_guard = state.paste_gate.lock().await;
+    let shift = shift_held.unwrap_or(false);
+    let keep_open = hide_window == Some(false)
+        && is_wayland()
+        && UserSettingsManager::new()
+            .load()
+            .keep_open_after_picker_paste;
 
     // Record emoji usage.
     if let Some(t) = item_type.as_deref() {
@@ -375,7 +384,23 @@ async fn paste_text(
         manager.set_text_robust(&text)
     })?;
 
-    PasteHelper::execute_paste_pipeline(&app, shift_held.unwrap_or(false)).await?;
+    if keep_open {
+        let outcome = tauri::async_runtime::spawn_blocking(move || {
+            keep_open::paste(
+                &mut keep_open::SystemDesk,
+                &KEEP_OPEN_PASTE_IN_PROGRESS,
+                shift,
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        eprintln!("[KeepOpen] {:?}", outcome);
+        if !matches!(outcome, keep_open::Outcome::NotPossible(_)) {
+            return Ok(());
+        }
+    }
+
+    PasteHelper::execute_paste_pipeline(&app, shift).await?;
 
     Ok(())
 }

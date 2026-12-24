@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   ui_scale: 1,
   always_on_top: true,
   close_on_typing_when_unfocused: true,
+  keep_open_after_picker_paste: true,
   start_at_login: null,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
@@ -278,7 +279,13 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         )
 
       case 'emoji':
-        return <EmojiPicker isDark={isDark} opacity={secondaryOpacity} />
+        return (
+          <EmojiPicker
+            isDark={isDark}
+            opacity={secondaryOpacity}
+            keepOpen={settings.keep_open_after_picker_paste}
+          />
+        )
 
       // case 'gifs':
       //   return <GifPicker isDark={isDark} opacity={secondaryOpacity} />
@@ -289,11 +296,18 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
             isDark={isDark}
             opacity={secondaryOpacity}
             customKaomojis={settings.custom_kaomojis}
+            keepOpen={settings.keep_open_after_picker_paste}
           />
         )
 
       case 'symbols':
-        return <SymbolPicker isDark={isDark} opacity={secondaryOpacity} />
+        return (
+          <SymbolPicker
+            isDark={isDark}
+            opacity={secondaryOpacity}
+            keepOpen={settings.keep_open_after_picker_paste}
+          />
+        )
 
       default:
         return null

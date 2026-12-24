@@ -133,11 +133,13 @@ function EmojiGridCell({
 }
 
 export interface EmojiPickerProps {
+  /** The popup stays open after a paste (the keep-open setting). */
+  keepOpen?: boolean
   isDark: boolean
   opacity: number
 }
 
-export function EmojiPicker({ isDark, opacity }: EmojiPickerProps) {
+export function EmojiPicker({ isDark, opacity, keepOpen = true }: EmojiPickerProps) {
   const {
     searchQuery,
     setSearchQuery,
@@ -290,7 +292,7 @@ export function EmojiPicker({ isDark, opacity }: EmojiPickerProps) {
           </>
         ) : (
           <span className="text-xs dark:text-win11-text-tertiary text-win11Light-text-secondary">
-            Click to paste • window stays open
+            {keepOpen ? 'Click to paste • window stays open' : 'Click to paste'}
           </span>
         )
       }

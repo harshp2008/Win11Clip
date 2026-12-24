@@ -65,6 +65,12 @@ pub struct UserSettings {
     #[serde(default = "default_true")]
     pub close_on_typing_when_unfocused: bool,
 
+    /// When true (default), pasting from the emoji, symbol or kaomoji picker keeps the popup
+    /// open, so several can be placed in a row (Wayland with window-calls; elsewhere the popup
+    /// closes as before). History pastes always close the popup.
+    #[serde(default = "default_true")]
+    pub keep_open_after_picker_paste: bool,
+
     /// The remembered "Start at login" choice: `None` when the user never chose, otherwise
     /// `Some(true)` (on) or `Some(false)` (off). Never chosen counts as on; see
     /// `start_at_login_wanted`. Only `set_start_at_login` writes it.
@@ -125,6 +131,7 @@ impl Default for UserSettings {
             ui_scale: default_ui_scale(),
             always_on_top: true,
             close_on_typing_when_unfocused: true,
+            keep_open_after_picker_paste: true,
             start_at_login: None,
             tell_clipsync_about_pastes: true,
             clipsync_command: String::new(),
@@ -307,6 +314,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn keep_open_after_picker_paste_is_on_by_default_and_for_old_files() {
+        assert!(UserSettings::default().keep_open_after_picker_paste);
+        // A settings file written before the setting existed.
+        let mut file = serde_json::to_value(UserSettings::default()).unwrap();
+        file.as_object_mut()
+            .unwrap()
+            .remove("keep_open_after_picker_paste");
+        let old: UserSettings = serde_json::from_value(file.clone()).unwrap();
+        assert!(old.keep_open_after_picker_paste);
+        file["keep_open_after_picker_paste"] = serde_json::Value::Bool(false);
+        let off: UserSettings = serde_json::from_value(file).unwrap();
+        assert!(!off.keep_open_after_picker_paste);
     }
 
     #[test]

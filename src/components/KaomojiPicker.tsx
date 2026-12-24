@@ -9,14 +9,22 @@ import { PickerLayout } from './common/PickerLayout'
 import { CategoryStrip } from './common/CategoryStrip'
 import { useResponsiveGrid } from '../hooks/useResponsiveGrid'
 import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation'
+import { isShiftHeld } from '../utils/shiftState'
 
 interface KaomojiPickerProps {
+  /** The popup stays open after a paste (the keep-open setting). */
+  keepOpen?: boolean
   isDark: boolean
   opacity: number
   customKaomojis?: CustomKaomoji[]
 }
 
-export function KaomojiPicker({ isDark, opacity, customKaomojis = [] }: KaomojiPickerProps) {
+export function KaomojiPicker({
+  isDark,
+  opacity,
+  customKaomojis = [],
+  keepOpen = true,
+}: KaomojiPickerProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
 
@@ -53,10 +61,10 @@ export function KaomojiPicker({ isDark, opacity, customKaomojis = [] }: KaomojiP
     return getKaomojis(selectedCategory, searchQuery, mappedCustom)
   }, [selectedCategory, searchQuery, customKaomojis])
 
-  // Paste kaomoji while keeping the picker open for consecutive selections.
+  // Paste a kaomoji (the popup stays open, see useEmojiPicker). Shift pastes into a terminal.
   const handlePaste = useCallback(async (text: string) => {
     try {
-      await invoke('paste_text', { text, hideWindow: false })
+      await invoke('paste_text', { text, hideWindow: false, shiftHeld: isShiftHeld() })
     } catch (err) {
       console.error('Failed to paste kaomoji', err)
     }
@@ -108,7 +116,7 @@ export function KaomojiPicker({ isDark, opacity, customKaomojis = [] }: KaomojiP
           </>
         ) : (
           <span className="text-xs dark:text-win11-text-tertiary text-win11Light-text-secondary">
-            Click to paste • window stays open
+            {keepOpen ? 'Click to paste • window stays open' : 'Click to paste'}
           </span>
         )
       }

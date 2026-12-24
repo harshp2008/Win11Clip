@@ -131,11 +131,13 @@ function SymbolGridCell({
 }
 
 export interface SymbolPickerProps {
+  /** The popup stays open after a paste (the keep-open setting). */
+  keepOpen?: boolean
   isDark: boolean
   opacity: number
 }
 
-export function SymbolPicker({ isDark, opacity }: SymbolPickerProps) {
+export function SymbolPicker({ isDark, opacity, keepOpen = true }: SymbolPickerProps) {
   const {
     searchQuery,
     setSearchQuery,
@@ -276,7 +278,7 @@ export function SymbolPicker({ isDark, opacity }: SymbolPickerProps) {
           </>
         ) : (
           <span className="text-xs dark:text-win11-text-tertiary text-win11Light-text-secondary">
-            Click to paste • window stays open
+            {keepOpen ? 'Click to paste • window stays open' : 'Click to paste'}
           </span>
         )
       }

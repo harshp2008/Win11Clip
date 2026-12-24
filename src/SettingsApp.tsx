@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   auto_delete_unit: 'hours',
   always_on_top: true,
   close_on_typing_when_unfocused: true,
+  keep_open_after_picker_paste: true,
   start_at_login: null,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
@@ -687,9 +688,9 @@ function SettingsApp() {
                 onChange={() => {
                   handleToggle('always_on_top')
                   // Apply immediately to the running window
-                  invoke('set_window_always_on_top', { alwaysOnTop: !settings.always_on_top }).catch(
-                    console.error
-                  )
+                  invoke('set_window_always_on_top', {
+                    alwaysOnTop: !settings.always_on_top,
+                  }).catch(console.error)
                 }}
                 isDark={isDark}
               />
@@ -709,6 +710,25 @@ function SettingsApp() {
               <Switch
                 checked={settings.close_on_typing_when_unfocused}
                 onChange={() => handleToggle('close_on_typing_when_unfocused')}
+                isDark={isDark}
+              />
+            </div>
+          </div>
+
+          <div
+            className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium">Keep the picker open</div>
+                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
+                  Place several emojis, symbols or kaomojis in a row. History items still close the
+                  window. Wayland only.
+                </div>
+              </div>
+              <Switch
+                checked={settings.keep_open_after_picker_paste}
+                onChange={() => handleToggle('keep_open_after_picker_paste')}
                 isDark={isDark}
               />
             </div>
@@ -891,8 +911,8 @@ function SettingsApp() {
                     isDark ? 'text-yellow-400/70' : 'text-yellow-700'
                   )}
                 >
-                  Transparency has been automatically disabled to prevent rendering
-                  artefacts on this system.
+                  Transparency has been automatically disabled to prevent rendering artefacts on
+                  this system.
                 </p>
               </div>
             </div>
