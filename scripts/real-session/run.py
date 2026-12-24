@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import os
 import random
 import re
@@ -67,6 +68,10 @@ class Abort(Exception):
 
 # -- the real session, read-only unless it is the test's own window ---------------------------
 
+def q(value):
+    return shlex.quote(str(value))
+
+
 def real_call(dest, path, method, *args, timeout=5):
     env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=REAL_BUS)
     out = subprocess.run(["/usr/bin/gdbus", "call", "--session", "--dest", dest, "--object-path",
@@ -80,7 +85,7 @@ def real_call(dest, path, method, *args, timeout=5):
 def idle_ms():
     out = real_call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
                     "org.gnome.Mutter.IdleMonitor.GetIdletime")
-    return int(re.search(r"(\d+)", out).group(1))
+    return int(re.search(r"uint64 (\d+)", out).group(1))  # not the 64 of "uint64"
 
 
 def locked():
@@ -258,11 +263,12 @@ class Run:
         bindir.mkdir()
         shutil.copy(binary, bindir / "win11clip-bin")
         gdbus = bindir / "gdbus"
-        gdbus.write_text(f"#!/bin/sh\nexec {sys.executable} {HERE / 'gdbus-shim.py'} \"$@\"\n")
+        # Quoted: the repository path has a space (an unquoted one made every call fail).
+        gdbus.write_text(f"#!/bin/sh\nexec {q(sys.executable)} {q(HERE / 'gdbus-shim.py')} \"$@\"\n")
         gdbus.chmod(0o755)
         for name in STUBS:
             stub = bindir / name
-            stub.write_text(f"#!/bin/sh\necho \"stub {name} $*\" >> {self.out / 'stubs.log'}\nexit 1\n")
+            stub.write_text(f"#!/bin/sh\necho \"stub {name} $*\" >> {q(self.out / 'stubs.log')}\nexit 1\n")
             stub.chmod(0o755)
         out = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1",
                               "--print-pid=1", f"--address=unix:path={self.sandbox / 'run/bus'}"],
@@ -271,9 +277,9 @@ class Run:
         # The wrapper spawn-at runs: only the private environment (env -i: nothing of the real
         # session's, such as CLIPSYNC_CONTROL_SOCKET or DISPLAY, comes through), then the variant.
         wrapper = bindir / "rstest-open"
-        assigns = " ".join(f"'{k}={v}'" for k, v in self.env().items())
-        wrapper.write_text(f"#!/bin/sh\nexec /usr/bin/env -i {assigns} {bindir / 'win11clip-bin'} \"$@\" "
-                           f">> {self.out / 'second-instance.log'} 2>&1\n")
+        assigns = " ".join(q(f"{k}={v}") for k, v in self.env().items())
+        wrapper.write_text(f"#!/bin/sh\nexec /usr/bin/env -i {assigns} {q(bindir / 'win11clip-bin')} \"$@\" "
+                           f">> {q(self.out / 'second-instance.log')} 2>&1\n")
         wrapper.chmod(0o755)
 
     def spawn(self, name, command):
@@ -296,7 +302,7 @@ class Run:
         self.app = self.spawn("app", [str(self.sandbox / "bin/win11clip-bin"), "--background"])
         self.target = self.spawn("target", [sys.executable, str(HERE / "target_keys.py"), TARGET_TITLE,
                                             str(self.out / "target-events.jsonl")])
-        deadline = time.time() + 15
+        deadline = time.time() + 40  # the first start after a build is slow (WebKit caches)
         while time.time() < deadline:
             if self.window(TARGET_TITLE) and "[Setup]" in self.app_log():
                 break
@@ -373,6 +379,12 @@ class Run:
         if abs(dx) > 40 or abs(dy) > 60:
             raise Abort(f"the test pointer lands {dx:.0f},{dy:.0f} px off: not clicking anything")
         print(f"      pointer calibrated on the target ({dx:.0f},{dy:.0f} px)", flush=True)
+
+    def pointer_off_popup(self):
+        """The pointer on the popup's header (no click), so no row shows its hover controls.
+        Not outside the window: WebKit keeps a row's hover state after the pointer leaves."""
+        self.input.move(*self.popup_point(180, 30))
+        time.sleep(0.4)
 
     def popup_point(self, dx, dy):
         rect = frame(self.popup()["id"])
@@ -474,6 +486,7 @@ class Run:
             self.activate_target()
             self.open_tab("clipboard")
             time.sleep(1.0)
+            self.pointer_off_popup()
             rows = self.screenshot(f"rows-{theme}")
             w, h = rows.size
             box = (w - 12 - 40, 100, w - 12 - 2, h - 30)
@@ -493,12 +506,14 @@ class Run:
                 x, y, mw, mh, side, vw, vh = line[-1]
                 x, y, mw, mh, vw, vh = map(float, (x, y, mw, mh, vw, vh))
                 self.check(f"{theme}: the menu is whole inside the popup",
-                           x >= 2 and y >= 2 and x + mw <= vw - 2 and y + mh <= vh - 2 and mh >= 90,
+                           # 2 entries without clipsync (Pin, Delete): about 64 px high.
+                           x >= 2 and y >= 2 and x + mw <= vw - 2 and y + mh <= vh - 2 and mh >= 50,
                            line[-1])
             self.input.key(e.KEY_ESC)
             time.sleep(0.4)
             # The scrollbar: the pointer on it changes nothing left of the rows' edge.
             self.guard()
+            self.pointer_off_popup()
             rest = self.screenshot(f"scroll-rest-{theme}")
             px, py = self.popup_point(w - 3, 140)
             self.input.move(px, py)
