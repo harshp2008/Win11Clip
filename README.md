@@ -229,6 +229,12 @@ make dev
 
 ---
 
+## 🔎 Known problems
+
+A UX audit of the popup, setup wizard, settings and command line (24 December 2026) is in [docs/ux-audit-2026-12-24.md](docs/ux-audit-2026-12-24.md). The two that matter most: the wizard can say "You're all set" when no shortcut was registered, and "Clear All" has no undo.
+
+---
+
 ## 📜 Credits & License
 
 - **Core Base & Visual Concept:** Forked from [gustavosett/Windows-11-Clipboard-History-For-Linux](https://github.com/gustavosett/Windows-11-Clipboard-History-For-Linux) under the MIT License. The upstream copyright notice stays in [LICENSE](LICENSE).

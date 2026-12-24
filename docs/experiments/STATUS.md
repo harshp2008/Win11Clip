@@ -7,6 +7,8 @@ something else.
 
 ## DONE
 
+- [x] UX audit of the popup, wizard, settings and command line, 24 Dec 2026
+      ([findings](../ux-audit-2026-12-24.md), [run](2026-12-24-ux-audit.md)); nothing fixed yet
 - [x] Mapped the paste path (app only; the extension is not on it)
 - [x] Reproduced and fixed Shift+Click / Shift+Enter paste into terminals (`0e678a4`)
 - [x] Test that checks frontend argument names against the Rust commands
@@ -41,3 +43,6 @@ something else.
 | B25 | open | Emoji, symbol and kaomoji cannot paste into terminals |
 | B26 | open | `deploy_extension.sh` copies to a different path than the one in use |
 | B27 | open | `test_is_adaptive_dock_installed` depends on the machine |
+| B28 | open | Setup wizard says "all set, press Super+V" after the shortcut step was skipped |
+| B29 | open | "Auto-Fix Conflicts" text promises a commented config and a backup; on GNOME it runs `gsettings` and makes neither |
+| B30 | open | "Clear All" erases every unpinned item on one click, with no undo |
