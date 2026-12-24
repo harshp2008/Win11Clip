@@ -20,6 +20,7 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 - Opening the popup with Super+V remembers the window to paste into (it did not, so some pastes went nowhere).
 - Super+V while a picker is open switches to the clipboard and Enter pastes the first item.
 - Clicking another window closes the popup also after the pointer was over the popup.
+- The installer and `make install` stop a running Win11Clip by its exact program name. Before, waiting for an old AppImage to quit could match any program whose command line merely mentioned the name (an editor with a Win11Clip file open, a terminal), and wait out its timeout.
 
 ## Known issues and upgrading
 
