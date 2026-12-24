@@ -800,6 +800,7 @@ Icon=$APP_ID
 Terminal=false
 Categories=Utility;
 StartupWMClass=$APP_ID
+SingleMainWindow=true
 EOF
     
     # Ask about udev rules for AppImage (optional - maintains portability)

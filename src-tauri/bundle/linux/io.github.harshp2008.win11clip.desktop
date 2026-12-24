@@ -11,3 +11,4 @@ Categories=Utility;GTK;
 Keywords=clipboard;history;paste;copy;emoji;gif;
 StartupWMClass=io.github.harshp2008.win11clip
 StartupNotify=true
+SingleMainWindow=true
