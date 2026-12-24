@@ -3,7 +3,7 @@
 
   # Win11Clip
 
-  **The aesthetic Windows 11 clipboard manager for Linux — fully hardened for modern Wayland & cursor positioning.**
+  **The aesthetic Windows 11 clipboard manager for Linux — hardened for modern Wayland & cursor positioning.**
 
   [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
   [![Tauri](https://img.shields.io/badge/Built_With-Tauri_v2-24C8D6?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/)
@@ -210,6 +210,16 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
   ```bash
   IS_NVIDIA=1 win11clip --clipboard
   ```
+
+---
+
+## ⚠️ Known limits
+
+- **Rich text pastes as plain text:** the formatting of a copied rich-text item is lost on paste.
+- **Large images:** an image over about 16 MB never reaches the clipboard, and no error is shown.
+- **Emoji picker:** clicking several emojis quickly can close the popup.
+
+The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS.md).
 
 ---
 
