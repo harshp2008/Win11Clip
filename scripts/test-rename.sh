@@ -556,10 +556,10 @@ check_exists "running it twice changes nothing" "$D/usr/local/bin/win11clip"
 # ================================================================================================
 printf '\n-- Test 10: a full fake install, then uninstall.sh, leaves exactly the allowed set of files\n'
 # The install is the real `make install` (into the sandbox, from a tree of links, with a stand-in binary)
-# plus the real install.sh functions that write user-level and system files. The fake killall keeps
-# `make install` from signalling the developer's running app. Directories are not compared: the system
+# plus the real install.sh functions that write user-level and system files. The fake pgrep (and
+# killall, pkill) keeps `make install` from signalling the developer's running app. Directories are not compared: the system
 # ones (/usr/local/lib, /etc/udev/rules.d, ...) are shared and are never removed.
-for noop in killall pkill gnome-shell notify-send udevadm modprobe; do
+for noop in killall pkill pgrep gnome-shell notify-send udevadm modprobe; do
     printf '#!/bin/sh\necho "%s $*" >> "$SANDBOX/noop.log"\nexit 0\n' "$noop" > "$BIN/$noop"; chmod +x "$BIN/$noop"
 done
 clear_pkgs; reset_dirs "$HOME" "$SYSROOT" "$FAKE_GSETTINGS_STATE"
