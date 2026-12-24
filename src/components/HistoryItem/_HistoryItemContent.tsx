@@ -1,5 +1,6 @@
 import { clsx } from 'clsx'
-import type { ClipboardItem } from '../../types/clipboard'
+import type { ClipboardItem, ItemSource } from '../../types/clipboard'
+import { deviceColor } from '../../utils/deviceColors'
 
 export function TextContent({
   item,
@@ -70,10 +71,13 @@ export function Timestamp({
   show,
   isDark,
   timestamp,
+  source,
 }: {
   show: boolean
   isDark: boolean
   timestamp: string
+  /** The device it came from (clipsync). */
+  source?: ItemSource
 }) {
   if (!show) return null
 
@@ -98,6 +102,16 @@ export function Timestamp({
       )}
     >
       {formatTime(timestamp)}
+      {source && (
+        <span className="ml-1.5" title={`Came from ${source.name} through clipsync`}>
+          ·{' '}
+          <span
+            className="inline-block w-2 h-2 rounded-full align-middle mr-1"
+            style={{ backgroundColor: deviceColor(source.color) }}
+          />
+          from {source.name}
+        </span>
+      )}
     </span>
   )
 }

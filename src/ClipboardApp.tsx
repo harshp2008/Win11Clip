@@ -6,6 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { useClipboardHistory } from './hooks/useClipboardHistory'
+import { useClipsyncFeed } from './hooks/useClipsyncFeed'
 import { TabBar, TabBarRef } from './components/TabBar'
 import { DragHandle } from './components/DragHandle'
 import { EmojiPicker } from './components/EmojiPicker'
@@ -36,6 +37,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   start_at_login: null,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
+  show_clipsync_activity: true,
 }
 
 /**
@@ -122,6 +124,11 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
 
   const { history, isLoading, clearHistory, deleteItem, togglePin, pasteItem } =
     useClipboardHistory()
+  const clipsync = useClipsyncFeed(settings.show_clipsync_activity)
+  const sendToDevices = useCallback(
+    (id: string) => invoke<string>('send_item_to_devices', { id }),
+    []
+  )
 
   // Refs for focus management
   const tabBarRef = useRef<TabBarRef>(null)
@@ -283,6 +290,9 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
             onPaste={pasteItem}
             settings={settings}
             tabBarRef={tabBarRef}
+            clipsync={clipsync.view}
+            dismissPending={clipsync.dismiss}
+            sendToDevices={sendToDevices}
           />
         )
 

@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   start_at_login: null,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
+  show_clipsync_activity: true,
 }
 
 type ThemeMode = 'system' | 'dark' | 'light'
@@ -767,6 +768,20 @@ function SettingsApp() {
                   : 'bg-white border-gray-200 text-gray-700'
               )}
             />
+            <div className="flex items-center justify-between mt-4">
+              <div>
+                <div className="text-sm font-medium">Show clipsync activity</div>
+                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
+                  A placeholder while an image from another device arrives, the device each item
+                  came from, and Send to devices (Ctrl+Enter). Hidden while clipsync is not running.
+                </div>
+              </div>
+              <Switch
+                checked={settings.show_clipsync_activity}
+                onChange={() => handleToggle('show_clipsync_activity')}
+                isDark={isDark}
+              />
+            </div>
           </div>
 
           <StartAtLoginRow isDark={isDark} />

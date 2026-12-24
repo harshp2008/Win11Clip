@@ -3,12 +3,13 @@ import { listen } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
 import { Pin, History, ChevronDown } from 'lucide-react'
 
-import type { ClipboardItem, UserSettings } from '../types/clipboard'
+import type { ClipboardItem, ClipsyncView, UserSettings } from '../types/clipboard'
 import type { TabBarRef } from './TabBar'
 import { Header } from './Header'
 import { SearchBar } from './common/SearchBar'
 import { EmptyState } from './EmptyState'
 import { HistoryItem } from './HistoryItem'
+import { ClipsyncPendingTile } from './ClipsyncPendingTile'
 import { useHistoryKeyboardNavigation } from '../hooks/useHistoryKeyboardNavigation'
 
 /** Sent when the shortcut switches an open popup to this tab: focus the first item. */
@@ -26,6 +27,10 @@ export function ClipboardTab(props: {
   onPaste: (id: string, shiftHeld?: boolean) => void
   settings: UserSettings
   tabBarRef: React.RefObject<TabBarRef | null>
+  /** clipsync's feed: incoming-image placeholders; `available` enables Send to devices. */
+  clipsync: ClipsyncView
+  dismissPending: (id: number) => void
+  sendToDevices: (id: string) => Promise<string>
 }) {
   const {
     history,
@@ -39,7 +44,20 @@ export function ClipboardTab(props: {
     onPaste,
     settings,
     tabBarRef,
+    clipsync,
+    dismissPending,
+    sendToDevices,
   } = props
+  const canSend = clipsync.available
+  const pendingTiles = clipsync.pending.map((p) => (
+    <ClipsyncPendingTile
+      key={`pending-${p.id}`}
+      pending={p}
+      isDark={isDark}
+      secondaryOpacity={secondaryOpacity}
+      onDismiss={dismissPending}
+    />
+  ))
 
   const [searchQuery, setSearchQuery] = useState('')
   const [isRegexMode, setIsRegexMode] = useState(false)
@@ -312,6 +330,9 @@ export function ClipboardTab(props: {
   }
 
   if (history.length === 0) {
+    if (pendingTiles.length > 0) {
+      return <div className="flex flex-col gap-2 p-3">{pendingTiles}</div>
+    }
     return <EmptyState isDark={isDark} />
   }
 
@@ -357,6 +378,7 @@ export function ClipboardTab(props: {
         </div>
       ) : (
         <div className="flex flex-col gap-2 p-3" role="listbox" aria-label="Clipboard history">
+          {!searchQuery && pendingTiles}
           {showSections ? (
             <>
               <button
@@ -406,6 +428,7 @@ export function ClipboardTab(props: {
                     isCompact={isCompact}
                     enableSmartActions={settings.enable_smart_actions}
                     enableUiPolish={settings.enable_ui_polish}
+                onSendToDevices={canSend ? sendToDevices : undefined}
                   />
                 ))}
               {unpinnedItems.length > 0 && (
@@ -435,6 +458,7 @@ export function ClipboardTab(props: {
                     isCompact={isCompact}
                     enableSmartActions={settings.enable_smart_actions}
                     enableUiPolish={settings.enable_ui_polish}
+                onSendToDevices={canSend ? sendToDevices : undefined}
                   />
                 )
               })}
@@ -458,6 +482,7 @@ export function ClipboardTab(props: {
                 isCompact={isCompact}
                 enableSmartActions={settings.enable_smart_actions}
                 enableUiPolish={settings.enable_ui_polish}
+                onSendToDevices={canSend ? sendToDevices : undefined}
               />
             ))
           )}

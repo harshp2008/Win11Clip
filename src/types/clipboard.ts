@@ -36,6 +36,37 @@ export interface ClipboardItem {
   timestamp: string
   pinned: boolean
   preview: string
+  /** The device it came from, when clipsync said so. */
+  source?: ItemSource
+}
+
+/** A device in clipsync's group (clipsync_feed.rs). */
+export interface ItemSource {
+  device_id: string
+  name: string
+  kind: string
+  /** clipsync's identity colour, 0 to 5. */
+  color?: number | null
+}
+
+export interface ClipsyncPending {
+  id: number
+  source: ItemSource
+  kind: 'image' | 'text' | 'unknown'
+  mime: string | null
+  /** Encrypted size clipsync reported. */
+  bytes: number
+  state: 'arriving' | 'failed'
+}
+
+/** What clipsync's status feed shows; `available` false when clipsync is not running. */
+export interface ClipsyncView {
+  available: boolean
+  connected: boolean
+  paused: boolean
+  you: string | null
+  devices: { id: string; name: string; kind: string; color: number | null; online: boolean }[]
+  pending: ClipsyncPending[]
 }
 
 /** Active tab in the UI */
@@ -88,6 +119,8 @@ export interface UserSettings {
   tell_clipsync_about_pastes: boolean
   /** Path of the clipsync command; empty means find `clipsync` on PATH. */
   clipsync_command: string
+  /** Follow clipsync's status feed: incoming-image placeholders, source device, "Send". */
+  show_clipsync_activity: boolean
 }
 
 /** Helper type for boolean settings keys */

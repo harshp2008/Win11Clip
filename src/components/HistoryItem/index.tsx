@@ -1,6 +1,6 @@
-import { useCallback, forwardRef, useRef } from 'react'
+import { useCallback, forwardRef, useRef, useState } from 'react'
 import { clsx } from 'clsx'
-import { Pin, X, Image as ImageIcon, Type } from 'lucide-react'
+import { Pin, X, Image as ImageIcon, Type, Send, Check } from 'lucide-react'
 import type { ClipboardItem } from '../../types/clipboard'
 import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../../utils/themeUtils'
 import { useSmartActions } from '../../hooks/useSmartActions'
@@ -22,7 +22,11 @@ interface HistoryItemProps {
   // Feature flags passed from parent
   enableSmartActions: boolean
   enableUiPolish: boolean
+  /** "Send to devices" through clipsync; absent while clipsync is not running. */
+  onSendToDevices?: (id: string) => Promise<string>
 }
+
+type SendState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' | 'error'; message: string }
 
 export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function HistoryItem(
   {
@@ -38,9 +42,11 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     isCompact = false,
     enableSmartActions,
     enableUiPolish,
+    onSendToDevices,
   },
   ref
 ) {
+  const [send, setSend] = useState<SendState>({ kind: 'idle' })
   const internalRef = useRef<HTMLDivElement | null>(null)
 
   // Normalize forwarded ref and keep a local ref so we can safely call focus()
@@ -80,6 +86,18 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     },
     [item.id, isText, onPaste]
   )
+
+  // Send to devices; the result shows on the button for a moment
+  const sendToDevices = useCallback(() => {
+    if (!onSendToDevices || send.kind === 'busy') return
+    setSend({ kind: 'busy' })
+    onSendToDevices(item.id)
+      .then((message) => setSend({ kind: 'done', message }))
+      .catch((err) => setSend({ kind: 'error', message: String(err) }))
+      .finally(() => {
+        window.setTimeout(() => setSend({ kind: 'idle' }), 2500)
+      })
+  }, [item.id, onSendToDevices, send.kind])
 
   // Handle delete with stopPropagation
   const handleDelete = useCallback(
@@ -147,7 +165,10 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       role="button"
       tabIndex={isFocused ? 0 : -1}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'Enter' && e.ctrlKey && onSendToDevices) {
+          e.preventDefault()
+          sendToDevices()
+        } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           handleClick(e)
         }
@@ -190,7 +211,27 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
         <div className="flex-1 min-w-0">
           <TextContent item={item} isDark={isDark} effectiveCompact={effectiveCompact} />
           <ImageContent item={item} isDark={isDark} effectiveCompact={effectiveCompact} />
-          <Timestamp show={!effectiveCompact} isDark={isDark} timestamp={item.timestamp} />
+          <Timestamp
+            show={!effectiveCompact}
+            isDark={isDark}
+            timestamp={item.timestamp}
+            source={item.source}
+          />
+          {send.kind === 'done' || send.kind === 'error' ? (
+            <span
+              className={clsx(
+                'text-xs mt-1 block',
+                send.kind === 'error'
+                  ? 'text-win11-error'
+                  : isDark
+                    ? 'text-win11-text-secondary'
+                    : 'text-win11Light-text-secondary'
+              )}
+              role="status"
+            >
+              {send.kind === 'done' ? `clipsync: ${send.message}` : send.message}
+            </span>
+          ) : null}
         </div>
 
         {/* Action buttons - visible on hover */}
@@ -207,6 +248,29 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             isDark={isDark}
             onActionClick={handleSmartAction}
           />
+
+          {/* Send to devices (clipsync) */}
+          {onSendToDevices && (
+            <button
+              onPointerDown={handlePointerDownPreventDefault}
+              onClick={(e) => {
+                e.stopPropagation()
+                sendToDevices()
+              }}
+              className={clsx(
+                'p-1.5 rounded-md transition-colors',
+                isDark
+                  ? 'text-win11-text-tertiary hover:bg-win11-bg-tertiary'
+                  : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary',
+                send.kind === 'busy' && 'animate-pulse'
+              )}
+              title="Send to devices (Ctrl+Enter)"
+              aria-label="Send to devices"
+              tabIndex={-1}
+            >
+              {send.kind === 'done' ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+            </button>
+          )}
 
           {/* Pin button */}
           <button
