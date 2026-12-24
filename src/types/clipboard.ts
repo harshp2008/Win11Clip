@@ -49,6 +49,7 @@ export interface ItemSource {
   color?: number | null
 }
 
+/** A clip clipsync is receiving that is not in the history yet (shown as a tile). */
 export interface ClipsyncPending {
   id: number
   source: ItemSource
@@ -85,6 +86,7 @@ export interface ThemeInfo {
   source: string
 }
 
+/** One kaomoji, built in or the user's own. */
 export interface Kaomoji {
   id: string
   text: string
@@ -92,8 +94,10 @@ export interface Kaomoji {
   keywords: string[]
 }
 
+/** A kaomoji the user added in Settings. */
 export type CustomKaomoji = Omit<Kaomoji, 'id'>
 
+/** The settings, as `get_user_settings` returns them (src-tauri/src/user_settings.rs). */
 export interface UserSettings {
   theme_mode: ThemeMode
   dark_background_opacity: number

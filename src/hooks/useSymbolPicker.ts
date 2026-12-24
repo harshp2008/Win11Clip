@@ -23,6 +23,7 @@ function readRecent(): SymbolItem[] {
   return []
 }
 
+/** The symbols tab's state: search, category, recently used and the symbols to show. */
 export function useSymbolPicker() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)

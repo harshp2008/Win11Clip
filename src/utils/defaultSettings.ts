@@ -5,6 +5,7 @@
  */
 import type { UserSettings } from '../types/clipboard'
 
+/** Defaults for every setting. */
 export const DEFAULT_SETTINGS: UserSettings = {
   theme_mode: 'system',
   dark_background_opacity: 0.7,

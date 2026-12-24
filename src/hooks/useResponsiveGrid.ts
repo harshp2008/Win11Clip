@@ -3,6 +3,7 @@
  */
 import { useState, useRef, useLayoutEffect } from 'react'
 
+/** A ref for the grid's container and its measured width and height. */
 export function useResponsiveGrid() {
   const containerRef = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })

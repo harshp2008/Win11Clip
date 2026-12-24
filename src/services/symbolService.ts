@@ -4,6 +4,7 @@
  */
 import symbolsData from '../data/symbols.json'
 
+/** One symbol of src/data/symbols.json. */
 export interface SymbolItem {
   char: string
   name: string
@@ -28,11 +29,16 @@ const SYMBOL_CATEGORIES = [
   'Musical Symbols',
 ] as const
 
+/** One of the symbol categories. */
 export type SymbolCategory = (typeof SYMBOL_CATEGORIES)[number]
 
 // prettier-ignore
 const SYMBOLS: SymbolItem[] = symbolsData as SymbolItem[]
 
+/**
+ * Symbols in a category ('All' or none for every one) matching a search on name, character
+ * or keyword.
+ */
 export function getSymbols(category?: string | null, searchQuery?: string): SymbolItem[] {
   let filtered = SYMBOLS
 
@@ -53,6 +59,7 @@ export function getSymbols(category?: string | null, searchQuery?: string): Symb
   return filtered
 }
 
+/** The symbol categories, in strip order. */
 export function getSymbolCategories(): string[] {
   return [...SYMBOL_CATEGORIES]
 }

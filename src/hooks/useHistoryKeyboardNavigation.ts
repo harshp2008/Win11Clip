@@ -7,6 +7,7 @@ import type { MutableRefObject, RefObject } from 'react'
 import type { ActiveTab } from '../types/clipboard'
 import type { TabBarRef } from '../components/TabBar'
 
+/** Keyboard handling for the clipboard tab's list (see the file comment). */
 export function useHistoryKeyboardNavigation(params: {
   activeTab: ActiveTab
   itemsLength: number

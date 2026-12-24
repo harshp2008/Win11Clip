@@ -3,14 +3,17 @@
  */
 import { open } from '@tauri-apps/plugin-shell'
 
+/** The kinds of smart action a text item can offer. */
 export type SmartActionType = 'open-link' | 'compose-email' | 'color-preview'
 
+/** One smart action: what it does, its label and its data. */
 export interface SmartAction {
   id: SmartActionType
   label: string
   data?: string // extra data like the color hex or the formatted url
 }
 
+/** Detects the smart actions a text offers (running them is useSmartActions's job). */
 export const smartActionService = {
   detectActions(content: string): SmartAction[] {
     const actions: SmartAction[] = []

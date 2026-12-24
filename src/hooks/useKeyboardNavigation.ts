@@ -15,6 +15,7 @@ interface UseKeyboardNavigationProps<T> {
   dataAttributeName?: string
 }
 
+/** Arrow keys, Home/End and Enter over a picker grid with `columnCount` columns. */
 export function useKeyboardNavigation<T>({
   items,
   columnCount,

@@ -7,6 +7,7 @@ import { smartActionService } from '../services/smartActionService'
 import type { ClipboardItem } from '../types/clipboard'
 import type { SmartAction } from '../services/smartActionService'
 
+/** The smart actions for one item (none when the feature is off) and a click handler. */
 export function useSmartActions(item: ClipboardItem, enableSmartActions: boolean) {
   const smartActions = useMemo(() => {
     if (!enableSmartActions) return []

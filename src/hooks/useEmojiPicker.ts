@@ -15,6 +15,7 @@ interface RecentEmoji {
   use_count: number
 }
 
+/** The emoji tab's state: search, category, recently used and the emojis to show. */
 export function useEmojiPicker() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
