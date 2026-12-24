@@ -460,6 +460,15 @@ def fake():
     # 15 s + 2 s per MiB: 21 s for 3 MiB
     time.sleep(21)
     screenshot(display, "fake-placeholder-failed")
+    # The emoji tab, for the UI ideas doc (tab offsets as in scripts/gui-test/flows.py).
+    geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window or "0"],
+                              env=base_env(DISPLAY=display), capture_output=True, text=True).stdout
+    values = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
+    if "X" in values:
+        x, y = int(values["X"]), int(values["Y"])
+        xdotool(display, "mousemove", str(x + 127), str(y + 43), "click", "1")
+        time.sleep(1.5)
+        screenshot(display, "fake-emoji-tab")
     check("screenshots taken", all((OUT / f"{n}.png").exists() for n in
                                      ("fake-sources", "fake-placeholder-arriving",
                                       "fake-placeholder-failed")))
