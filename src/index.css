@@ -63,10 +63,13 @@ body {
 
 /* Custom scrollbar for Windows 11 style */
 @layer components {
+  /* A 6 px classic scrollbar in its own gutter (Harsh, 24 Dec: the thumb grew over the rows on
+     hover and drag). No scrollbar-width / scrollbar-color here: when either is set, WebKit
+     ignores the ::-webkit-scrollbar rules below and WebKitGTK draws its overlay scrollbar, which
+     takes no space and widens on hover. The gutter is always kept (stable), so the clipboard
+     list and its header have 6 px less right padding (ClipboardTab.tsx, Header.tsx): the rows
+     still end 12 px from the window's edge. */
   .scrollbar-win11 {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
-
     scrollbar-gutter: stable;
     isolation: isolate;
   }
@@ -88,16 +91,12 @@ body {
     background: rgba(0, 0, 0, 0.35);
   }
 
-  :root.dark .scrollbar-win11 {
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-  }
-
   :root.dark .scrollbar-win11::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.32);
   }
 
   :root.dark .scrollbar-win11::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.5);
   }
 
   .scrollbar-hide {

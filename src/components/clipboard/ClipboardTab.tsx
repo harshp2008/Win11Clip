@@ -335,7 +335,7 @@ export function ClipboardTab(props: {
 
   if (history.length === 0) {
     if (pendingTiles.length > 0) {
-      return <div className="flex flex-col gap-2 p-3">{pendingTiles}</div>
+      return <div className="flex flex-col gap-2 py-3 pl-3 pr-1.5">{pendingTiles}</div>
     }
     return <EmptyState isDark={isDark} />
   }
@@ -351,7 +351,7 @@ export function ClipboardTab(props: {
         onToggleCompact={() => setIsCompact(!isCompact)}
       />
       {isSearchVisible && (
-        <div className="px-3 pb-2 pt-1">
+        <div className="pl-3 pr-1.5 pb-2 pt-1">
           <SearchBar
             ref={searchInputRef}
             value={searchQuery}
@@ -381,7 +381,11 @@ export function ClipboardTab(props: {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 p-3" role="listbox" aria-label="Clipboard history">
+        <div
+          className="flex flex-col gap-2 py-3 pl-3 pr-1.5"
+          role="listbox"
+          aria-label="Clipboard history"
+        >
           {!searchQuery && pendingTiles}
           {showSections ? (
             <>
