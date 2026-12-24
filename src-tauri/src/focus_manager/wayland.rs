@@ -1,288 +1,5 @@
-//! Focus Manager Module
-//! Tracks and restores window focus for proper paste injection on X11.
-//! Also provides X11 window activation using EWMH protocols.
-
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
-use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, InputFocus};
-
-/// Failure ceiling for focus restoration. Fast systems return after two
-/// confirmed samples; constrained systems are allowed more time without
-/// imposing that time on every paste.
-const FOCUS_RESTORE_TIMEOUT: Duration = Duration::from_millis(750);
-
-/// Stores the ID of the window that had focus before we opened
-static LAST_FOCUSED_WINDOW: AtomicU32 = AtomicU32::new(0);
-
-pub fn save_focused_window() {
-    if !crate::session::is_x11() {
-        return;
-    }
-
-    // Never reuse a target captured for an older popup invocation if this
-    // query fails. Pasting nowhere is safer than redirecting input to a stale
-    // application window.
-    LAST_FOCUSED_WINDOW.store(0, Ordering::SeqCst);
-
-    match crate::paste_sync::focused_window() {
-        Some(window_id) => {
-            LAST_FOCUSED_WINDOW.store(window_id, Ordering::SeqCst);
-            eprintln!("[FocusManager] Saved focused window: {}", window_id);
-        }
-        None => eprintln!("[FocusManager] Failed to query the focused X11 window"),
-    }
-}
-
-pub fn restore_focused_window() -> Result<bool, String> {
-    let window_id = LAST_FOCUSED_WINDOW.load(Ordering::SeqCst);
-
-    if window_id == 0 {
-        return Err("No previous window saved".to_string());
-    }
-
-    eprintln!("[FocusManager] Restoring focus to window: {}", window_id);
-
-    crate::paste_sync::restore_and_settle_focus(window_id, FOCUS_RESTORE_TIMEOUT)
-}
-
-pub fn get_focused_window() -> Option<u32> {
-    crate::paste_sync::focused_window()
-}
-
-// =============================================================================
-// X11 Window Activation (EWMH compliant)
-// =============================================================================
-
-/// Maximum time to wait for window to be mapped
-const WINDOW_MAP_TIMEOUT: Duration = Duration::from_millis(500);
-
-/// Polling interval when waiting for window
-const WINDOW_MAP_POLL_INTERVAL: Duration = Duration::from_millis(10);
-
-/// Activates an X11 window using the EWMH _NET_ACTIVE_WINDOW protocol.
-/// This is the proper way to request focus and is respected by window managers
-/// even with Focus Stealing Prevention enabled.
-///
-/// # Arguments
-/// * `window_id` - The X11 window ID to activate
-///
-/// # Returns
-/// * `Ok(())` if the activation message was sent successfully
-/// * `Err(String)` if there was an error
-pub fn x11_activate_window_by_id(window_id: u32) -> Result<(), String> {
-    let (conn, screen_num) =
-        x11rb::connect(None).map_err(|e| format!("X11 connect failed: {}", e))?;
-
-    let screen = conn
-        .setup()
-        .roots
-        .get(screen_num)
-        .ok_or("Failed to get screen")?;
-    let root = screen.root;
-
-    // Get _NET_ACTIVE_WINDOW atom
-    let net_active_window = conn
-        .intern_atom(false, b"_NET_ACTIVE_WINDOW")
-        .map_err(|e| format!("Failed to intern atom: {}", e))?
-        .reply()
-        .map_err(|e| format!("Failed to get atom reply: {}", e))?
-        .atom;
-
-    // Create the client message event
-    // Data format for _NET_ACTIVE_WINDOW:
-    // data[0] = source indication (1 = from application, 2 = from pager)
-    // data[1] = timestamp (0 = current time)
-    // data[2] = requestor's currently active window (0 if none)
-    let event = ClientMessageEvent {
-        response_type: 33, // ClientMessage
-        format: 32,
-        sequence: 0,
-        window: window_id,
-        type_: net_active_window,
-        data: [1, 0, 0, 0, 0].into(), // source=1 (application request)
-    };
-
-    // Send to root window with SubstructureRedirect | SubstructureNotify
-    conn.send_event(
-        false,
-        root,
-        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-        event,
-    )
-    .map_err(|e| format!("Failed to send event: {}", e))?;
-
-    conn.flush()
-        .map_err(|e| format!("Failed to flush: {}", e))?;
-
-    eprintln!(
-        "[FocusManager] Sent _NET_ACTIVE_WINDOW for window {}",
-        window_id
-    );
-    Ok(())
-}
-
-/// Waits for a window with the given title to appear and be mapped.
-/// Uses polling with timeout instead of a fixed sleep.
-///
-/// # Arguments
-/// * `title` - The window title to search for (substring match)
-/// * `timeout` - Maximum time to wait
-///
-/// # Returns
-/// * `Some(window_id)` if found within timeout
-/// * `None` if timeout exceeded
-pub fn wait_for_window_by_title(title: &str, timeout: Duration) -> Option<u32> {
-    let start = Instant::now();
-
-    while start.elapsed() < timeout {
-        if let Some(window_id) = find_window_by_title(title) {
-            eprintln!(
-                "[FocusManager] Found window '{}' with ID {} after {:?}",
-                title,
-                window_id,
-                start.elapsed()
-            );
-            return Some(window_id);
-        }
-        thread::sleep(WINDOW_MAP_POLL_INTERVAL);
-    }
-
-    eprintln!("[FocusManager] Timeout waiting for window '{}'", title);
-    None
-}
-
-/// Finds a window by its title using X11 primitives.
-/// This is more reliable than xdotool as it directly queries the X server.
-fn find_window_by_title(title: &str) -> Option<u32> {
-    let (conn, screen_num) = x11rb::connect(None).ok()?;
-    let screen = conn.setup().roots.get(screen_num)?;
-    let root = screen.root;
-
-    // Get atoms we need
-    let net_client_list = conn
-        .intern_atom(false, b"_NET_CLIENT_LIST")
-        .ok()?
-        .reply()
-        .ok()?
-        .atom;
-
-    let net_wm_name = conn
-        .intern_atom(false, b"_NET_WM_NAME")
-        .ok()?
-        .reply()
-        .ok()?
-        .atom;
-
-    let utf8_string = conn
-        .intern_atom(false, b"UTF8_STRING")
-        .ok()?
-        .reply()
-        .ok()?
-        .atom;
-
-    // Get list of all client windows
-    let client_list = conn
-        .get_property(false, root, net_client_list, AtomEnum::WINDOW, 0, 1024)
-        .ok()?
-        .reply()
-        .ok()?;
-
-    let windows: Vec<u32> = client_list
-        .value32()
-        .map(|iter| iter.collect())
-        .unwrap_or_default();
-
-    // Search each window for matching title
-    for window in windows {
-        // Try _NET_WM_NAME first (UTF-8)
-        if let Ok(cookie) = conn.get_property(false, window, net_wm_name, utf8_string, 0, 256) {
-            if let Ok(reply) = cookie.reply() {
-                if let Ok(name) = String::from_utf8(reply.value) {
-                    if window_title_matches(&name, title) {
-                        return Some(window);
-                    }
-                }
-            }
-        }
-
-        // Fall back to WM_NAME (legacy)
-        if let Ok(cookie) =
-            conn.get_property(false, window, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 256)
-        {
-            if let Ok(reply) = cookie.reply() {
-                if let Ok(name) = String::from_utf8(reply.value) {
-                    if window_title_matches(&name, title) {
-                        return Some(window);
-                    }
-                }
-            }
-        }
-    }
-
-    None
-}
-
-/// Whether a window called `name` is the one titled `title`. The title has to match exactly: the
-/// product name is short, so it also occurs inside other windows' titles (a browser tab on the
-/// project page, the Settings window) and a substring match would activate the wrong one.
-fn window_title_matches(name: &str, title: &str) -> bool {
-    name == title
-}
-
-/// High-level function to activate a window by title.
-/// Alternative activation that sets input focus directly.
-/// Use this as a fallback if _NET_ACTIVE_WINDOW doesn't work.
-pub fn x11_force_input_focus(window_id: u32) -> Result<(), String> {
-    let (conn, _) = x11rb::connect(None).map_err(|e| format!("X11 connect failed: {}", e))?;
-
-    // Set input focus with PointerRoot revert mode
-    conn.set_input_focus(InputFocus::POINTER_ROOT, window_id, x11rb::CURRENT_TIME)
-        .map_err(|e| format!("set_input_focus failed: {}", e))?;
-
-    conn.flush().map_err(|e| format!("Flush failed: {}", e))?;
-
-    eprintln!("[FocusManager] Forced input focus to window {}", window_id);
-    Ok(())
-}
-
-/// Combined activation strategy that tries multiple methods.
-/// This is the most robust approach for X11 focus acquisition.
-pub fn x11_robust_activate(title: &str) -> Result<(), String> {
-    // Step 1: Wait for window to appear in _NET_CLIENT_LIST
-    let window_id = wait_for_window_by_title(title, WINDOW_MAP_TIMEOUT)
-        .ok_or_else(|| format!("Window '{}' not found", title))?;
-
-    // Step 2: Try EWMH _NET_ACTIVE_WINDOW (preferred, WM-friendly)
-    if let Err(e) = x11_activate_window_by_id(window_id) {
-        eprintln!(
-            "[FocusManager] EWMH activation failed: {}, trying fallback",
-            e
-        );
-    }
-
-    // Step 3: Small delay for WM to process
-    thread::sleep(Duration::from_millis(30));
-
-    // Step 4: Verify focus was acquired, force if not
-    match get_focused_window() {
-        Some(current_focus) => {
-            if current_focus != window_id {
-                eprintln!("[FocusManager] Focus not acquired, forcing input focus");
-                x11_force_input_focus(window_id)?;
-            }
-        }
-        None => {
-            eprintln!(
-                "[FocusManager] Could not determine focused window after EWMH activation; forcing input focus as fallback"
-            );
-            x11_force_input_focus(window_id)?;
-        }
-    }
-
-    Ok(())
-}
+//! GNOME Wayland: the popup's and the target window's focus and stacking through the
+//! window-calls extension's D-Bus API (List, Activate, MakeAbove, UnmakeAbove).
 
 // =============================================================================
 // GNOME Wayland — focus / window-layer management via window-calls D-Bus
@@ -299,11 +16,11 @@ pub fn x11_robust_activate(title: &str) -> Result<(), String> {
 //
 // Window IDs are u32 values in the D-Bus interface signature (GLib uint).
 
-const WC_DEST: &str = "org.gnome.Shell";
-const WC_PATH: &str = "/org/gnome/Shell/Extensions/Windows";
-const WC_IFACE: &str = "org.gnome.Shell.Extensions.Windows";
+pub(super) const WC_DEST: &str = "org.gnome.Shell";
+pub(super) const WC_PATH: &str = "/org/gnome/Shell/Extensions/Windows";
+pub(super) const WC_IFACE: &str = "org.gnome.Shell.Extensions.Windows";
 /// The class window-calls reports for the popup of a release from before the app had its own id.
-const WC_CLIPBOARD_WM_CLASS: &str = crate::app_id::LEGACY_COMMAND_NAME;
+pub(super) const WC_CLIPBOARD_WM_CLASS: &str = crate::app_id::LEGACY_COMMAND_NAME;
 
 /// Minimal window descriptor parsed from the JSON returned by
 /// `org.gnome.Shell.Extensions.Windows.List`.
@@ -312,7 +29,7 @@ const WC_CLIPBOARD_WM_CLASS: &str = crate::app_id::LEGACY_COMMAND_NAME;
 /// an override-redirect X window (UScreen's `evdi_helper` has one). `#[serde(default)]` alone
 /// only covers a missing field, so `null` is read as the default too (Win11Clip B32).
 #[derive(serde::Deserialize, Debug)]
-struct WcWindow {
+pub(super) struct WcWindow {
     id: u64,
     #[serde(default, deserialize_with = "null_as_default")]
     pid: u32,
@@ -324,7 +41,7 @@ struct WcWindow {
     focus: bool,
 }
 
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(super) fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: serde::Deserialize<'de> + Default,
@@ -357,7 +74,7 @@ use parking_lot::Mutex;
 use std::collections::VecDeque;
 
 /// Mutex-guarded 2-window focus history stack (stores last 2 non-clipboard active window IDs and their wm_class).
-static FOCUS_HISTORY: Mutex<VecDeque<(u64, String)>> = Mutex::new(VecDeque::new());
+pub(super) static FOCUS_HISTORY: Mutex<VecDeque<(u64, String)>> = Mutex::new(VecDeque::new());
 
 /// Push a non-clipboard window ID and its class to the 2-window focus history stack.
 pub fn wayland_push_focus_history(winid: u64, wm_class: String) {
@@ -380,7 +97,7 @@ pub fn wayland_push_focus_history(winid: u64, wm_class: String) {
 // ---------------------------------------------------------------------------
 
 /// Call a `window-calls` method that takes no arguments (e.g. `List`).
-fn wc_call_list() -> Result<Vec<WcWindow>, String> {
+pub(super) fn wc_call_list() -> Result<Vec<WcWindow>, String> {
     let output = std::process::Command::new("gdbus")
         .args([
             "call",
@@ -409,7 +126,7 @@ fn wc_call_list() -> Result<Vec<WcWindow>, String> {
 
 /// Parses window-calls' `List` answer, a GLib variant around a JSON array:
 /// `('[{"id":123,...}]',)`.
-fn parse_window_list(raw: &str) -> Result<Vec<WcWindow>, String> {
+pub(super) fn parse_window_list(raw: &str) -> Result<Vec<WcWindow>, String> {
     let start = raw.find('[').ok_or("No '[' in List response")?;
     let end = raw.rfind(']').ok_or("No ']' in List response")?;
     let json = &raw[start..=end];
@@ -431,7 +148,7 @@ fn parse_window_list(raw: &str) -> Result<Vec<WcWindow>, String> {
 
 /// Call a `window-calls` method that takes a single u32 window-ID argument.
 /// Covers `Activate`, `MakeAbove`, `UnmakeAbove`, `Minimize`, etc.
-fn wc_call_winid(method: &str, winid: u64) -> Result<(), String> {
+pub(super) fn wc_call_winid(method: &str, winid: u64) -> Result<(), String> {
     if winid == 0 {
         return Err(format!("{}: window ID is 0", method));
     }
@@ -796,7 +513,7 @@ mod is_clipboard_tests {
 
     #[test]
     fn the_x11_title_has_to_match_exactly() {
-        use super::window_title_matches;
+        use crate::focus_manager::window_title_matches; // lives in x11.rs
         assert!(window_title_matches(DISPLAY_NAME, DISPLAY_NAME));
         assert!(!window_title_matches(
             &format!("Settings - {DISPLAY_NAME}"),

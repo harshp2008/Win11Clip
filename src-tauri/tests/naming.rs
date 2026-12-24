@@ -511,7 +511,7 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
         "tests of the above",
     ),
     (
-        "src-tauri/src/focus_manager.rs",
+        "src-tauri/src/focus_manager/wayland.rs",
         "still recognises the old popup class",
     ),
     (
@@ -547,7 +547,7 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
 /// Files that may say "Clipboard History" as a name: the old window title and menu name.
 const MAY_SAY_CLIPBOARD_HISTORY: &[(&str, &str)] = &[
     ("src-tauri/src/app_id.rs", "LEGACY_DISPLAY_NAME"),
-    ("src-tauri/src/focus_manager.rs", "still recognises the old popup title"),
+    ("src-tauri/src/focus_manager/wayland.rs", "still recognises the old popup title"),
     ("src-tauri/src/shortcut_manager/entries.rs", "the old marker comments"),
     ("src-tauri/src/shortcut_manager/conflicts.rs", "KDE's Klipper"),
     ("src-tauri/src/shortcut_manager/app_id_tests.rs", "fixtures of the old markers"),
