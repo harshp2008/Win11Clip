@@ -1,12 +1,13 @@
 # Status
 
-Updated 2026-12-24.
+Updated 2026-12-25.
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
 [2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
 [2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md) and
-[2026-12-24-cleanup.md](2026-12-24-cleanup.md).
+[2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
+[2026-12-24-ux-round2.md](2026-12-24-ux-round2.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -34,13 +35,21 @@ other things.
       Wayland position store, reqwest and the 43 crates only it used, 41 MB of unused pictures), `main.rs`,
       `shortcut_manager` and `focus_manager` split into folders, components grouped by tab,
       comments on every module and public item, [../ARCHITECTURE.md](../ARCHITECTURE.md); B33 fixed
+- [x] 2026-12-25, branch `fix/ux-round2` (on `cleanup/2026-12`, not installed), after Harsh said
+      the 87294193 build was not usable: fast emoji clicks keep the picker open (B34), the
+      first frame after Super+V is the asked-for tab (B36, GitHub issue 5), row text ends
+      before the controls column (B37), the scrollbar has its own gutter (B38, B39), the row
+      menu flips and stays inside (B40), install.sh logs out without killing processes (B35);
+      Send-flow proposals with mockups ([../design/send-flow-2026-12.md](../design/send-flow-2026-12.md));
+      real-session test instance ([../testing/real-session.md](../testing/real-session.md))
 
 ## TO-DO
 
-- [ ] Install the 2026-12-24 evening build (`87294193…`, `scripts/install-test-build.sh`,
-      [docs/install-test-build.md](../install-test-build.md)) and try: several emojis in a row
-      with UScreen running, Super+V while a picker is open then Enter, clicking another window,
-      the "…" menu and right-click, Ctrl+click / Ctrl+Enter to send, an image from the phone
+- [ ] Install the ux-round2 build (`fix/ux-round2`, sha256 in the record and the PR,
+      `scripts/install-test-build.sh`, [docs/install-test-build.md](../install-test-build.md))
+      and try: fast emoji clicks, Super+V after the emoji tab (no flash), long rows, the "…"
+      menu on the bottom row, the scrollbar on hover and drag, in dark and light
+- [ ] Pick a Send flow (A, B, both or neither) from [../design/send-flow-2026-12.md](../design/send-flow-2026-12.md)
 - [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
       2026-12-24 record), so placeholders show for devices that confirm delivery
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
@@ -71,3 +80,10 @@ other things.
 | B31 | fixed in `ce835f1` for Send to devices | Without a clipboard manager (bare X11) an item Win11Clip writes is gone when its arboard handle drops; GNOME is not affected. Paste itself not changed |
 | B32 | fixed in `f5c8c3b`, not installed | A window without class or title (UScreen's `evdi_helper`) made window-calls' list unreadable: emoji picks closed the popup, click-away and target saving failed |
 | B33 | fixed in `eeebaae` (scripts only) | `install.sh` waited for old AppImages with `pgrep -f`, which matches any process whose command line mentions the name; `killall` in `install.sh` and `make install` matched by process name. Now exact executable only; `scripts/test-stop-app-exact.sh` |
+| B34 | fixed in `8449f4d`, not installed | Fast emoji clicks (faster than about one per 150 ms) closed the kept-open picker: overlapping pastes fought over the focus, and a failed one fell back to the ordinary paste, which hides the popup. Now queued and merged, retried, never closing while keep-open is on |
+| B35 | fixed in `23ef506` (scripts only) | `install.sh`'s "Log out now" fell back to `pkill -KILL -u $USER`, killing every process of the user; now gnome-session-quit, else `loginctl terminate-session` of the graphical session only, else instructions |
+| B36 | fixed in `edbea15`, not installed | Super+V showed the previous tab for 2 to 6 frames (GitHub issue 5): GTK shows WebKit's last frame from before the hide, and spawn-at turns off the map animation that hid it. Since 0.7.5 at least; PR #4 only ordered show after the tab apply |
+| B37 | fixed in `ed78532`, not installed | Row text ran under the "…" button and the scrollbar on rows that were not hovered, long single words too |
+| B38 | fixed in `02639f6`, not installed | The list's scrollbar was WebKitGTK's overlay scrollbar (`scrollbar-width` disabled the styled one) and grew over the rows on hover and drag |
+| B39 | fixed in `cba8d24`, not installed | Dark theme: the styled scrollbar's thumb was the light theme's black one, invisible at rest (WebKit does not restyle a scrollbar on an ancestor's class change) |
+| B40 | fixed in `bbc2d13`, not installed | The row menu could run past the panel's bottom edge: flip only moved it to end at its anchor and was measured once, before "Send to devices" could appear |

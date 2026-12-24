@@ -46,12 +46,16 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
 - **`clipboard_manager.rs`**: the history (items, pins, `history.json`) and reading and writing
   the system clipboard.
 - **`app/`**: `commands.rs` (every `invoke(...)` target), `window.rs` (show, hide, place the
-  popup), `paste.rs` (the ordinary paste), `show_gate.rs` (show only after the right tab has
-  painted), `watchers.rs` (clipboard watcher and clipsync feed threads).
+  popup), `paste.rs` (the ordinary paste), `show_gate.rs` (show only after the right tab is
+  applied), `reveal.rs` (the popup stays transparent after a show until the page has painted
+  a frame, so the old tab never shows), `picks.rs` (the queue of picker pastes),
+  `watchers.rs` (clipboard watcher and clipsync feed threads).
 - **`focus_manager/`**: which window a paste goes to. `x11.rs` for X11, `wayland.rs` for GNOME
   Wayland through the window-calls extension.
 - **`input_simulator.rs`**: the Ctrl+V keystroke (uinput, XTest on X11).
-- **`keep_open.rs`**: picker pastes that leave the popup open.
+- **`keep_open.rs`**: picker pastes that leave the popup open: a queue of picks merged into
+  batches, one attempt at a time, retried when the focus is taken; the `Desk` trait keeps it
+  testable without a desktop.
 - **`shortcut_manager/`**: Super+V, Super+. and the rest on every desktop. `mod.rs` maps the
   files: one per desktop family, plus `conflicts.rs` and `instructions.rs`.
 - **`clipsync_notify.rs`, `clipsync_feed.rs`**: the optional link to clipsync.
@@ -67,8 +71,10 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
    hidden, it arms `SHOW_GATE` (`app/show_gate.rs`) and sends `switch-tab` to the page.
 4. `ClipboardApp.tsx` switches tab on `switch-tab` and calls `notify_tab_applied`. Then (or
    after a timeout) `show_tab` saves the window that has focus, the paste target
-   (`focus_manager`), and shows the popup, so the old tab should never flash. If the popup is
-   already showing, only `switch-tab` is sent.
+   (`focus_manager`), and shows the popup. The popup's content was made transparent when it
+   was hidden (`app/reveal.rs`); the page sends `popup_painted` two animation frames after it
+   becomes visible (or 300 ms pass), and only then is it drawn, so the first visible frame is
+   the new tab. If the popup is already showing, only `switch-tab` is sent.
 5. Losing focus hides the popup (`main.rs`, `WindowEvent::Focused(false)`), except during a
    keep-open paste, a tab switch, or while Settings is open.
 
@@ -83,10 +89,15 @@ From history (`paste_item` in `app/commands.rs`):
    focus back to the saved target window, wait 120 ms, send Ctrl+V (Ctrl+Shift+V with Shift,
    for terminals).
 
-From a picker (`paste_text`, called with `hideWindow: false`): the same clipboard step, then on
-Wayland with "Keep the picker open" on, `keep_open::paste` moves focus to the target, sends
-the keys and moves focus back to the popup, with `KEEP_OPEN_PASTE_IN_PROGRESS` set so the
-focus-loss handler does not hide it. If that cannot start, it falls back to the ordinary paste.
+From a picker (`paste_text`, called with `hideWindow: false`): on Wayland with "Keep the picker
+open" on, the pick goes into `app::picks::PICKS` and returns at once. One worker thread drains the
+queue (`keep_open::drain`): picks that arrived together are merged into one text, put on the
+clipboard, and pasted by moving focus to the target, sending the keys and moving focus back,
+with `KEEP_OPEN_PASTE_IN_PROGRESS` held for the whole run so the focus-loss handler does not hide
+the popup. An attempt the user's next click interrupted is retried; after 6 attempts the text
+stays on the clipboard and the page shows a notice (`picker-paste-failed`). Only when the
+sequence is impossible (no target saved) is the ordinary paste used. Otherwise the same
+clipboard step as from history, then the ordinary paste.
 
 ## New items in the history
 
@@ -136,25 +147,29 @@ User-facing details: [clipsync.md](clipsync.md).
 - **Rename anything the user sees as the app's name**: `app_id.rs` first; `tests/naming.rs`
   says what else must follow.
 
-## Where the open UI bugs live
+## Where the UI bugs of 24 Dec were
 
-The next run fixes these; this is where to start.
+Fixed on `fix/ux-round2` ([experiments/2026-12-24-ux-round2.md](experiments/2026-12-24-ux-round2.md)):
 
 | Bug | Code |
 |---|---|
-| Clicking emojis quickly closes the picker | `hooks/useEmojiPicker.ts` (`paste_text`), `paste_text` in `app/commands.rs`, `keep_open.rs`, the `Focused(false)` handler in `main.rs` |
-| Row text runs into the button column | `clipboard/HistoryItem/index.tsx`, `_HistoryItemContent.tsx` |
-| The wrong tab flashes on Super+V | `show_tab` in `app/window.rs`, `app/show_gate.rs`, the `switch-tab` listener in `ClipboardApp.tsx` |
-| The "…" menu is clipped | `clipboard/HistoryItem/_ItemMenu.tsx`, the scrolling body in `ClipboardApp.tsx` |
-| The scrollbar overlaps rows | the scrolling body in `ClipboardApp.tsx` (`overflow-y-auto scrollbar-win11`), `scrollbar-win11` in `src/index.css`, `clipboard/ClipboardTab.tsx` |
-| The Send flow | `_ItemMenu.tsx` and `HistoryItem/index.tsx` (Ctrl+click), `hooks/useHistoryKeyboardNavigation.ts` (Ctrl+Enter), `send_item_to_devices` in `app/commands.rs`, `clipsync_feed.rs` |
+| Clicking emojis quickly closed the picker (B34) | `keep_open.rs`, `app/picks.rs`, `paste_text` in `app/commands.rs`, `hooks/usePickerPasteGuard.ts` |
+| Row text ran into the button column (B37) | the controls column in `clipboard/HistoryItem/index.tsx`, `_HistoryItemContent.tsx` |
+| The wrong tab flashed on Super+V (B36) | `app/reveal.rs`, the `popup_painted` effect in `ClipboardApp.tsx` |
+| The "…" menu was clipped (B40) | `clipboard/HistoryItem/menuPlacement.ts`, `_ItemMenu.tsx` |
+| The scrollbar overlapped rows (B38, B39) | `scrollbar-win11` in `src/index.css`, the scrolling body in `ClipboardApp.tsx`, paddings in `ClipboardTab.tsx` and `Header.tsx` |
+| The Send flow (proposals only) | [design/send-flow-2026-12.md](design/send-flow-2026-12.md); today: `_ItemMenu.tsx` and `HistoryItem/index.tsx` (Ctrl+click), `hooks/useHistoryKeyboardNavigation.ts` (Ctrl+Enter), `send_item_to_devices` in `app/commands.rs` |
 
 ## Tests
 
 - `scripts/cargo-test-sandboxed.sh`: all Rust tests with a throwaway HOME (some write
   `~/.config`). One known failure on machines with Adaptive Dock: B27.
-- `npm run lint`, `npx prettier --check "src/**/*.{ts,tsx,css}"`, `npm run build`.
-- `scripts/gui-test/run.sh flows.py`: the real app in a nested headless GNOME Shell
-  ([testing/gui-tests.md](testing/gui-tests.md)); needs a release build.
+- `npm run lint`, `npx prettier --check "src/**/*.{ts,tsx,css}"`, `npm run build`,
+  `npm run test:unit` (pure frontend logic, `node --test`).
+- `scripts/gui-test/run.sh flows.py` and `layout.py`: the real app in a nested headless GNOME
+  Shell ([testing/gui-tests.md](testing/gui-tests.md)); needs a release build.
+- `scripts/real-session/run.py`: a separate test instance on the real session
+  ([testing/real-session.md](testing/real-session.md)); runs only when nobody uses the laptop.
 - `scripts/test-*.sh`: installer and shortcut checks in a sandbox; `test-stop-app-exact.sh`
-  checks that stopping the app never hits another process.
+  checks that stopping the app never hits another process; `test-logout-fallback.sh` that the
+  installer's log-out never kills processes.

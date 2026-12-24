@@ -69,6 +69,26 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `menu_without_clipsync` | without clipsync the menu's second entry is Delete (no Send to devices) |
 | `right_click_menu` | right-click opens the menu without pasting; Down, Enter sends; a click on another item only closes the menu; the next click pastes |
 | `click_away_classless` | the popup opens focused and kept above, and click-away closes it, with that window on screen (B32) |
+| `emoji_rapid_varied` | 20 clicks at 50–100 ms on the first row's emojis (timed inside the shell), his settings, a classless window: all arrive in order, the popup stays open and focused, no notice (B34) |
+| `emoji_rapid_30ms` | the same with 50 clicks at 30 ms (B34) |
+| `tab_first_frame` | 6 alternations emoji ↔ clipboard through the real spawn-at (`Session.open_tab(spawn_at=True)`): the first 8 composited frames of the popup (`T.capture`) are blank or the new tab, never the old one (B36, issue 5) |
+| `tab_first_frame_direct` | the same without spawn-at (4 alternations) |
+
+## Layout checks (`layout.py`)
+
+`scripts/gui-test/run.sh layout.py [SCENARIO ...]` runs each scenario in dark and light, with a
+long history like Harsh's (12 items, long lines, an 84-letter word). Pictures are the popup's own
+window image (`T.windowImage`, no pointer in it).
+
+| Scenario | Checks |
+|---|---|
+| `row_text_column` | no text pixels in the rows' last 40 px with no row hovered (B37) |
+| `menu_near_bottom` | right-click at the bottom right, "…" of the bottom row, Shift+F10 on the last row: the whole menu inside the popup (from its `item menu:` log line), "…" opens above its row (B40) |
+| `scrollbar_gutter` | pointer on the scrollbar, then pressed: nothing changes left of the rows; a thumb is drawn in the gutter (B38, B39) |
+
+`run.sh --keep layout.py shots LABEL` writes `layout-{rows,hover,menu,scrollbar}-{dark,light}-LABEL.png`
+(the ones in `docs/img/ux-round2/`). The menu's placement logic also has unit tests without a
+browser: `npm run test:unit`.
 
 `Flow.start(clipsync=True)` runs a fake clipsync control socket (`Session.fake_clipsync`): it
 answers `subscribe` with a snapshot (one phone) and every other request with `0 sent`, and
@@ -77,8 +97,9 @@ menu) in dark and light theme, cropped to the popup.
 
 ## What it does not cover
 
-* Spawn-at's placement at the pointer (the harness sends `--clipboard` itself) and the real
-  Super+V key binding (handled by gsd-media-keys, which does not run in the nested shell).
+* The real Super+V key binding (handled by gsd-media-keys, which does not run in the nested
+  shell). Spawn-at itself runs only in `tab_first_frame`; the other scenarios send `--clipboard`
+  themselves. For the real session, see [real-session.md](real-session.md).
 * X11 sessions, other compositors, and apps other than GTK 3/4 and VTE targets.
 * GIF paste (needs the network).
 * Real hardware: a real mouse leaves windows in ways the virtual pointer may not.
