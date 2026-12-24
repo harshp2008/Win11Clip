@@ -5841,7 +5841,6 @@ dependencies = [
  "gtk",
  "image",
  "libc",
- "once_cell",
  "parking_lot",
  "percent-encoding",
  "reqwest",
