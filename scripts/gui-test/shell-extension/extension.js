@@ -35,6 +35,36 @@ export default class Driver {
                 GLib.file_set_contents(`${path}.done`, '1');
             });
         };
+        // The first `count` frames the compositor paints with the window titled `title` on
+        // screen, as PNGs `${prefix}-0.png`, ... (what the user sees as the window appears).
+        // `T.captured` counts them. Arm it while the window is hidden.
+        T.captured = 0;
+        T.capture = (title, count, prefix) => {
+            T.captured = 0;
+            T.captureTimes = [];
+            const id = global.stage.connect('after-paint', () => {
+                const actor = global.get_window_actors().find(a => a.meta_window.get_title() === title);
+                if (!actor || !actor.visible || actor.meta_window.minimized)
+                    return;
+                const image = actor.get_image(null);
+                if (!image)
+                    return;
+                image.writeToPNG(`${prefix}-${T.captured}.png`);
+                T.captureTimes.push(T.now() / 1000);
+                T.captured += 1;
+                if (T.captured >= count)
+                    global.stage.disconnect(id);
+            });
+        };
+        // The window's current content, as one PNG.
+        T.windowImage = (title, path) => {
+            const actor = global.get_window_actors().find(a => a.meta_window.get_title() === title);
+            const image = actor && actor.get_image(null);
+            if (!image)
+                return false;
+            image.writeToPNG(path);
+            return true;
+        };
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, '/org/win11clip/Test');
     }

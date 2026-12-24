@@ -83,7 +83,7 @@ class Flow:
     def __init__(self, s: Session, check: Check):
         self.s, self.check = s, check
 
-    def start(self, target="gtk4", settings=None, clipsync=False, history=None):
+    def start(self, target="gtk4", settings=None, clipsync=False, history=None, env=None):
         # Each scenario starts from a fresh app state (emoji recents would move the grid).
         for folder in (DATA, CONFIG):
             shutil.rmtree(folder, ignore_errors=True)
@@ -92,7 +92,9 @@ class Flow:
         fake.chmod(0o755)
         (OUT / "clipsync.log").write_text("")
         self.t = self.s.target(target)
-        env = {"CLIPSYNC_CONTROL_SOCKET": self.s.fake_clipsync()} if clipsync else {}
+        env = dict(env or {})
+        if clipsync:
+            env["CLIPSYNC_CONTROL_SOCKET"] = self.s.fake_clipsync()
         self.s.start_app("--background", history=HISTORY if history is None else history,
                          settings=settings or {}, **env)
         time.sleep(3.5)
@@ -534,6 +536,76 @@ def emoji_rapid_30ms(f: Flow):
     rapid_clicks(f, [30] * 50)
 
 
+FIRST_FRAMES = 8
+# Below the tab bar (offsets in the popup's own image): what tells the tabs apart in a frame
+# (the tab bar itself carries a keyboard focus ring that comes and goes).
+CONTENT_BOX = (0, 62, 360, 105)
+
+
+def frame_label(frame, ref_old, ref_new):
+    """'blank' (nothing visible yet), 'old' or 'new': which tab a captured frame shows.
+    Frames of a map animation are smaller and fading, so the visible part is scaled back to the
+    popup's size first; then the content below the tab bar is compared."""
+    from PIL import Image, ImageChops, ImageStat
+    image = Image.open(frame).convert("RGBA")
+    alpha = image.getchannel("A")
+    box = alpha.point(lambda v: 255 if v > 40 else 0).getbbox()
+    if box is None or ImageStat.Stat(alpha).mean[0] < 25:
+        return "blank"
+    old, new = (Image.open(r).convert("RGBA") for r in (ref_old, ref_new))
+    visible = image.crop(box).resize(new.size)
+
+    def distance(ref):
+        a, b = visible.crop(CONTENT_BOX), ref.crop(CONTENT_BOX)
+        return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean[:3]) / 3
+
+    return "old" if distance(old) < distance(new) else "new"
+
+
+def first_frames(f: Flow, old_tab, new_tab, k, spawn_at=True):
+    """Hides the popup on `old_tab`, opens it on `new_tab` (through spawn-at, as Super+V does)
+    and sorts the first frames the compositor paints: each is compared with the popup's image on
+    the old tab (taken before it hid) and on the new tab (taken once it settled). Frames where
+    nothing is visible yet are fine; the first visible one must be the new tab."""
+    ref_old = OUT / f"{f.check.name}-{RUN[0]}-{k}-ref-{old_tab}.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_old))})")
+    f.s.key(KEY_ESC)
+    f.check(f"{k}: popup hides", f.wait_hidden())
+    time.sleep(0.6)
+    prefix = OUT / f"{f.check.name}-{RUN[0]}-{k}-{new_tab}"
+    f.s.eval(f"T.capture('Win11Clip', {FIRST_FRAMES}, {json.dumps(str(prefix))})")
+    f.s.open_tab(new_tab, spawn_at=spawn_at)
+    wait_for(lambda: f.s.eval("return T.captured") >= FIRST_FRAMES, 5, "the first frames")
+    time.sleep(0.8)
+    ref_new = OUT / f"{f.check.name}-{RUN[0]}-{k}-ref-{new_tab}.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_new))})")
+    labels = [frame_label(f"{prefix}-{i}.png", ref_old, ref_new) for i in range(FIRST_FRAMES)]
+    times = f.s.eval("return T.captureTimes")
+    print(f"      frames {k}: " + ", ".join(f"{label}@{t:.1f}" for label, t in zip(labels, times)))
+    shown = [label for label in labels if label != "blank"]
+    f.check(f"{k}: first visible frame is the {new_tab} tab ({old_tab} before)",
+            shown[:1] == ["new"], labels)
+    f.check(f"{k}: no frame of the {old_tab} tab", "old" not in labels, labels)
+
+
+def tab_first_frame(f: Flow):
+    """Super+V after the emoji tab (and Super+. after the clipboard tab), through spawn-at as
+    his binding does: the first frame on screen must already be the asked-for tab, every time
+    (the tab flash, issue 5)."""
+    f.start(settings=HARSH_SETTINGS, env={"W11C_SHOW_DEBUG": "1"})
+    f.open("emoji")
+    for k, (old, new) in enumerate([("emoji", "clipboard"), ("clipboard", "emoji")] * 3):
+        first_frames(f, old, new, k)
+
+
+def tab_first_frame_direct(f: Flow):
+    """The same without spawn-at (the second instance started directly)."""
+    f.start(settings=HARSH_SETTINGS)
+    f.open("emoji")
+    for k, (old, new) in enumerate([("emoji", "clipboard"), ("clipboard", "emoji")] * 2):
+        first_frames(f, old, new, k, spawn_at=False)
+
+
 def emoji_same_twice(f: Flow):
     f.start()
     f.open("emoji")
@@ -615,7 +687,8 @@ SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
-    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,
+    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms, tab_first_frame,
+    tab_first_frame_direct,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
     menu_actions, menu_without_clipsync, right_click_menu,
 ]}

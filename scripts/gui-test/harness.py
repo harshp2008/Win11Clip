@@ -291,13 +291,18 @@ class Session:
         )
         return self.app
 
-    def open_tab(self, tab, timeout=8):
-        """What the shortcut does, without spawn-at's placement."""
+    def open_tab(self, tab, timeout=8, spawn_at=False):
+        """What the shortcut does. Without `spawn_at` the second instance is started directly
+        (no placement); with it, through spawn-at exactly as Harsh's Super+V binding does
+        (`spawn-at spawn --anchor cursor -o -15 -15 -m 10 -c APP_ID win11clip --TAB`)."""
+        command = [str(SANDBOX / "bin/win11clip-bin"), f"--{tab}"]
+        if spawn_at:
+            command = [str(SANDBOX / "bin/spawn-at.real"), "spawn", "--anchor", "cursor", "-o", "-15", "-15",
+                       "-m", "10", "-c", APP_ID, *command]
         with open(OUT / "second-instance.log", "a") as log:
-            log.write(f"--- {time.monotonic():.3f} --{tab}\n")
+            log.write(f"--- {time.monotonic():.3f} {' '.join(command[-2:])}\n")
             log.flush()
-            subprocess.run([str(SANDBOX / "bin/win11clip-bin"), f"--{tab}"], timeout=10,
-                           stdout=log, stderr=subprocess.STDOUT)
+            subprocess.run(command, timeout=10, stdout=log, stderr=subprocess.STDOUT)
         return wait_for(self.popup_focused, timeout, "the popup to be focused")
 
     def popup(self):

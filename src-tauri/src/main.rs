@@ -77,6 +77,7 @@ mod app;
 // The app modules see main.rs's imports, flags and AppState through their `use crate::*`.
 use app::commands::*;
 use app::paste::*;
+use app::reveal::popup_painted;
 use app::show_gate::*;
 use app::watchers::*;
 use app::window::*;
@@ -361,6 +362,8 @@ fn main() {
 
             // Window Event Handlers (Focus & Move)
             let main_window = app.get_webview_window("main").unwrap();
+            // The old tab must not show for a moment when the popup comes back (reveal.rs).
+            app::reveal::install(&main_window);
             let w_clone = main_window.clone();
             let app_handle_for_event = app_handle.clone();
 
@@ -517,6 +520,7 @@ fn main() {
             paste_item,
             paste_text,
             picker_keys_reached_popup,
+            popup_painted,
             get_clipsync_view,
             dismiss_clipsync_pending,
             send_item_to_devices,

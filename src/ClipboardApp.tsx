@@ -234,6 +234,25 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
     }
   }, []) // Empty dependency array - listener is registered once
 
+  // The backend keeps the popup transparent after it is shown again, until a frame of the
+  // current tab has been painted (src-tauri/src/app/reveal.rs): otherwise the tab from before
+  // the hide shows for a moment. Two animation frames: the first runs before WebKit paints the
+  // frame, the second after it.
+  useEffect(() => {
+    const confirm = () => {
+      if (document.visibilityState !== 'visible') return
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => invoke('popup_painted').catch(() => {}))
+      )
+    }
+    document.addEventListener('visibilitychange', confirm)
+    const unlistenShown = listen('window-shown', confirm)
+    return () => {
+      document.removeEventListener('visibilitychange', confirm)
+      unlistenShown.then((unlisten) => unlisten())
+    }
+  }, [])
+
   // Handle tab change
   const handleTabChange = useCallback((tab: ActiveTab) => {
     setActiveTab(tab)
