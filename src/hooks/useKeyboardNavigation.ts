@@ -1,3 +1,6 @@
+/**
+ * Arrow-key movement and Enter in a picker grid (emoji, symbols, kaomoji).
+ */
 import { useCallback } from 'react'
 
 interface UseKeyboardNavigationProps<T> {
@@ -12,6 +15,7 @@ interface UseKeyboardNavigationProps<T> {
   dataAttributeName?: string
 }
 
+/** Arrow keys, Home/End and Enter over a picker grid with `columnCount` columns. */
 export function useKeyboardNavigation<T>({
   items,
   columnCount,

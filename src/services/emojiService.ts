@@ -1,6 +1,5 @@
 /**
- * Emoji Service
- * Loads emoji data from emojilib and provides a clean interface for the application
+ * The emoji list, built from emojilib, with categories.
  */
 import emojilib from 'emojilib'
 
@@ -151,13 +150,4 @@ export function getCategories(): string[] {
   const emojis = loadEmojis()
   const categories = new Set(emojis.map((e) => e.category))
   return Array.from(categories).sort((a, b) => a.localeCompare(b))
-}
-
-/**
- * Get emojis by category
- * @param category Category name to filter by
- * @returns Array of emojis in that category
- */
-export function getEmojisByCategory(category: string): Emoji[] {
-  return loadEmojis().filter((e) => e.category === category)
 }

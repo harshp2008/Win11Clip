@@ -1,3 +1,8 @@
+/**
+ * The popup (window `main`): loads settings, applies theme, opacity and zoom, and shows the
+ * tab bar with the clipboard, emoji, kaomoji or symbol tab. Listens for `switch-tab` from
+ * the backend when a shortcut opens a tab while the popup runs.
+ */
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { clsx } from 'clsx'
@@ -9,48 +14,16 @@ import { useClipboardHistory } from './hooks/useClipboardHistory'
 import { useClipsyncFeed } from './hooks/useClipsyncFeed'
 import { TabBar, TabBarRef } from './components/TabBar'
 import { DragHandle } from './components/DragHandle'
-import { EmojiPicker } from './components/EmojiPicker'
-import { KaomojiPicker } from './components/KaomojiPicker'
-import { SymbolPicker } from './components/SymbolPicker'
+import { EmojiPicker } from './components/pickers/EmojiPicker'
+import { KaomojiPicker } from './components/pickers/KaomojiPicker'
+import { SymbolPicker } from './components/pickers/SymbolPicker'
 import { calculateSecondaryOpacity, calculateTertiaryOpacity } from './utils/themeUtils'
-import { useSystemThemePreference } from './utils/systemTheme'
+import { useThemeMode } from './hooks/useThemeMode'
+import { DEFAULT_SETTINGS } from './utils/defaultSettings'
 import { useRenderingEnv } from './hooks/useRenderingEnv'
 import type { ActiveTab, UserSettings } from './types/clipboard'
-import { ClipboardTab } from './components/ClipboardTab'
-import { FOCUS_FIRST_ITEM_EVENT } from './components/ClipboardTab'
-
-const DEFAULT_SETTINGS: UserSettings = {
-  theme_mode: 'system',
-  dark_background_opacity: 0.7,
-  light_background_opacity: 0.7,
-  enable_smart_actions: true,
-  enable_ui_polish: true,
-  enable_dynamic_tray_icon: true,
-  max_history_size: 50,
-  auto_delete_interval: 0,
-  auto_delete_unit: 'hours',
-  custom_kaomojis: [],
-  ui_scale: 1,
-  always_on_top: true,
-  keep_open_after_picker_paste: true,
-  start_at_login: null,
-  tell_clipsync_about_pastes: true,
-  clipsync_command: '',
-  show_clipsync_activity: true,
-}
-
-/**
- * Maps theme mode setting to actual dark mode state.
- * For 'system' mode, this hook delegates system theme detection
- * to useSystemThemePreference().
- */
-function useThemeMode(themeMode: 'system' | 'dark' | 'light'): boolean {
-  const systemPrefersDark = useSystemThemePreference()
-
-  if (themeMode === 'dark') return true
-  if (themeMode === 'light') return false
-  return systemPrefersDark // 'system' mode
-}
+import { ClipboardTab } from './components/clipboard/ClipboardTab'
+import { FOCUS_FIRST_ITEM_EVENT } from './components/clipboard/ClipboardTab'
 
 /**
  * Applies background opacity CSS variables based on user settings
@@ -304,9 +277,6 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
           />
         )
 
-      // case 'gifs':
-      //   return <GifPicker isDark={isDark} opacity={secondaryOpacity} />
-
       case 'kaomoji':
         return (
           <KaomojiPicker
@@ -364,11 +334,8 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         ref={contentContainerRef}
         className={clsx(
           'flex-1',
-          // Only use scrollbar for non-emoji/gif/kaomoji tabs, they have their own virtualized scrolling or containers
-          activeTab === 'emoji' ||
-            // activeTab === 'gifs' ||
-            activeTab === 'kaomoji' ||
-            activeTab === 'symbols'
+          // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
+          activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
             ? 'overflow-hidden'
             : 'overflow-y-auto scrollbar-win11'
         )}

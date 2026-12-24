@@ -1,6 +1,5 @@
 /**
- * Emoji Search Service
- * Uses Fuse.js for fast fuzzy search across emoji data
+ * Fuzzy emoji search (Fuse.js) over names and keywords.
  */
 import Fuse, { IFuseOptions } from 'fuse.js'
 import { loadEmojis, type Emoji } from './emojiService'
@@ -56,14 +55,6 @@ export function searchEmojis(query: string, limit: number = 50): Emoji[] {
   const results = fuse.search(query, { limit })
 
   return results.map((result: { item: Emoji }) => result.item)
-}
-
-/**
- * Check if the search index is ready
- * @returns true if index is initialized
- */
-export function isSearchReady(): boolean {
-  return fuseInstance !== null
 }
 
 /**

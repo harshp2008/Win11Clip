@@ -67,6 +67,7 @@ pub struct ItemSource {
     pub color: Option<u8>,
 }
 
+/// A device in the clipsync group, as the popup shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Device {
     pub id: String,
@@ -76,6 +77,7 @@ pub struct Device {
     pub online: bool,
 }
 
+/// What an incoming clip is, from its MIME type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -95,6 +97,7 @@ impl Kind {
     }
 }
 
+/// Where an incoming clip is: still arriving, or failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
@@ -185,6 +188,7 @@ fn text(value: &Value, key: &str) -> Option<String> {
 }
 
 impl Feed {
+    /// What the popup shows now: devices (by name) and the incoming clips.
     pub fn view(&self) -> View {
         let mut devices: Vec<Device> = self.devices.values().cloned().collect();
         devices.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
@@ -306,6 +310,7 @@ impl Feed {
         shown
     }
 
+    /// Whether the connection to clipsync's status feed is up.
     pub fn is_available(&self) -> bool {
         self.available
     }

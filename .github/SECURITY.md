@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.x.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+| 0.7.x   | :white_check_mark: |
+| < 0.7   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -15,11 +15,8 @@ We take security seriously. If you discover a security vulnerability, please fol
 
 **Do NOT open a public issue for security vulnerabilities.**
 
-Instead, please report security issues via one of these methods:
-
-1. **GitHub Security Advisory**: Use [GitHub's private vulnerability reporting](https://github.com/harshp2008/Win11Clip/security/advisories/new)
-
-2. **Email**: gustaavoribeeiro@hotmail.com
+Instead, please report security issues through
+[GitHub's private vulnerability reporting](https://github.com/harshp2008/Win11Clip/security/advisories/new).
 
 ### 📝 What to Include
 
@@ -61,14 +58,18 @@ When using Win11Clip:
 
 ### Clipboard Data
 
-- Clipboard history is stored **locally only**
-- No data is transmitted over the network
-- History is stored in memory (not persisted to disk by default)
+- Clipboard history is stored **locally only**, in `~/.local/share/win11clip/history.json`
+  (it survives a restart; "Clear all" in the popup removes every item that is not pinned)
+- Win11Clip itself makes no network requests. If you use [clipsync](../docs/clipsync.md), clipsync
+  (a separate program) syncs the clipboard between your devices; Win11Clip only talks to it on
+  this machine
 - Sensitive data copied to clipboard will be stored in history
 
 ### Permissions
 
-- **Global hotkey capture**: Required for global shortcuts (Super+V, Ctrl+Alt+V)
+- **Global hotkey capture**: Required for global shortcuts (Super+V, Ctrl+Alt+V, Super+.)
+- **/dev/uinput**: the paste keystroke is sent through a virtual keyboard (the Setup Wizard
+  checks the permission)
 - **System tray**: For background operation
 - **Clipboard access**: Core functionality
 

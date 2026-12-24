@@ -430,16 +430,18 @@ cleanup_appimage_installation() {
     if [ "$has_appimage" = true ]; then
         log "Detected previous AppImage installation. Cleaning up..."
         
-        # Kill any running AppImage instances
+        # Stop any running AppImage instances. Matched by the executable's exact name (app_pids),
+        # never by command line: `pgrep -f`/`pkill -f` also match any process whose arguments merely
+        # mention the name (an editor, a shell, an agent session), and killall matches by name only.
         for name in "${names[@]}"; do
-            killall -q "$name.AppImage" 2>/dev/null || stop_app_by_name "$name.AppImage"
+            stop_app_by_name "$name.AppImage"
         done
 
         # Wait for processes to terminate, with a timeout
         timeout=5
         interval=1
         elapsed=0
-        while pgrep -f "$APP_CMD.AppImage|$OLD_CMD.AppImage" >/dev/null 2>&1; do
+        while [ -n "$(app_pids "$APP_CMD.AppImage" "$OLD_CMD.AppImage")" ]; do
             if [ "$elapsed" -ge "$timeout" ]; then
                 warn "Timed out waiting for $APP_DISPLAY_NAME AppImage processes to terminate."
                 break
@@ -1053,9 +1055,9 @@ print_plan() {
 launch_app() {
     log "Starting application..."
     
-    # Kill any existing instances (the binary of either name, and the AppImage of either name)
-    killall -q "$OLD_BIN" "$APP_BIN" 2>/dev/null || stop_app_by_name "$OLD_BIN" "$APP_BIN"
-    killall -q "$OLD_CMD.AppImage" "$APP_CMD.AppImage" 2>/dev/null || stop_app_by_name "$OLD_CMD.AppImage" "$APP_CMD.AppImage"
+    # Stop any running instance (the binary of either name, and the AppImage of either name), by the
+    # executable's exact name only (see app_pids).
+    stop_app_by_name "$OLD_BIN" "$APP_BIN" "$OLD_CMD.AppImage" "$APP_CMD.AppImage"
     sleep 1
     
     # Launch detached from terminal
@@ -1602,7 +1604,7 @@ configure_gnome_shortcuts() {
     done
 
     # The keys GNOME stores the three shortcuts under. They are not shown anywhere and keep the names
-    # they had before the rename (the app uses the same ones, see SHORTCUTS in shortcut_manager.rs), so
+    # they had before the rename (the app uses the same ones, see SHORTCUTS in shortcut_manager/entries.rs), so
     # an entry from an earlier install is overwritten in place instead of being left next to a new one.
     local default_cb_path="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/win11-clipboard-history/"
     local default_alt_path="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/win11-clipboard-history-alt/"

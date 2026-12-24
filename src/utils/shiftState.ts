@@ -22,6 +22,7 @@ export function trackShift(target: Window | undefined = globalThis.window) {
   target.addEventListener('keyup', remember, true)
 }
 
+/** Whether Shift was down at the last key or mouse event (for Shift+click paste). */
 export function isShiftHeld(): boolean {
   return shiftHeld
 }

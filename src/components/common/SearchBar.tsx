@@ -1,3 +1,6 @@
+/**
+ * The search field of the clipboard tab and the pickers (with an optional regex toggle).
+ */
 import { forwardRef, memo, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { Search, X, Regex } from 'lucide-react'
@@ -113,5 +116,3 @@ export const SearchBar = memo(
     )
   })
 )
-
-export default SearchBar

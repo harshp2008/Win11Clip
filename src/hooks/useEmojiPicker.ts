@@ -1,6 +1,5 @@
 /**
- * Emoji Picker Hook
- * Manages emoji state, search, and recently used emojis
+ * State of the emoji tab: search, category and recently used emojis.
  */
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
@@ -15,6 +14,7 @@ interface RecentEmoji {
   use_count: number
 }
 
+/** The emoji tab's state: search, category, recently used and the emojis to show. */
 export function useEmojiPicker() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)

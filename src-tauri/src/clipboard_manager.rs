@@ -1,5 +1,5 @@
-//! Clipboard Manager Module
-//! Handles clipboard monitoring, history storage, and paste injection
+//! The clipboard history: items (text, rich text, images), pins, the history file, and reading
+//! and writing the system clipboard. The paste keystroke itself is `input_simulator`'s job.
 
 use arboard::{Clipboard, ImageData};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 // --- Constants ---
 
+/// History length when the settings do not say.
 pub const DEFAULT_MAX_HISTORY_SIZE: usize = 50;
 const PREVIEW_TEXT_MAX_LEN: usize = 100;
 /// Where downloaded GIFs are cached. History items saved before the rename still point into the old
@@ -101,6 +102,7 @@ pub struct ClipboardItem {
 }
 
 impl ClipboardItem {
+    /// A plain-text item.
     pub fn new_text(text: String) -> Self {
         let preview = if text.chars().count() > PREVIEW_TEXT_MAX_LEN {
             format!(
@@ -114,6 +116,7 @@ impl ClipboardItem {
         Self::create(ClipboardContent::Text(text), preview)
     }
 
+    /// A rich-text item: the HTML and its plain-text version.
     pub fn new_rich_text(plain: String, html: String) -> Self {
         let preview = if plain.chars().count() > PREVIEW_TEXT_MAX_LEN {
             format!(
@@ -127,6 +130,7 @@ impl ClipboardItem {
         Self::create(ClipboardContent::RichText { plain, html }, preview)
     }
 
+    /// An image item: base64 data and size; the content hash is kept in its preview text.
     pub fn new_image(base64: String, width: u32, height: u32, hash: u64) -> Self {
         // We store the hash in the preview string to persist it across sessions
         // without breaking the serialization schema of existing data.
@@ -193,6 +197,7 @@ impl ClipboardManager {
         }
     }
 
+    /// Loads the history file (or starts empty) with the given length limit.
     pub fn new(persistence_path: PathBuf, max_history_size: usize) -> Self {
         // Normalize the requested max size and avoid huge allocations
         let max_size = Self::clamp_max_history_size(max_history_size);
@@ -291,6 +296,7 @@ impl ClipboardManager {
         }
     }
 
+    /// Writes the history file.
     pub fn save_history(&self) {
         match serde_json::to_string_pretty(&self.history) {
             Ok(content) => {
@@ -307,9 +313,9 @@ impl ClipboardManager {
 
     // --- Monitoring / Reading ---
 
+    /// The text on the system clipboard now.
     pub fn get_current_text(&mut self) -> Result<String, arboard::Error> {
-        // We unwrap internal map error because arboard::Error is the expected return type here
-        // for the monitoring loop in main.rs
+        // Returns arboard's own error: the clipboard watcher (app/watchers.rs) expects it.
         Clipboard::new()?.get_text()
     }
 
@@ -319,6 +325,7 @@ impl ClipboardManager {
         clipboard.get().html().ok()
     }
 
+    /// The image on the system clipboard now, with its hash, if there is one.
     pub fn get_current_image(
         &mut self,
     ) -> Result<Option<(ImageData<'static>, u64)>, arboard::Error> {
@@ -387,6 +394,7 @@ impl ClipboardManager {
         Some(item)
     }
 
+    /// Adds an image to the history unless it is the one just pasted or already the newest.
     pub fn add_image(&mut self, image_data: ImageData<'_>, hash: u64) -> Option<ClipboardItem> {
         let source = self.next_source.take();
         if self.should_skip_image(hash) {
@@ -528,6 +536,7 @@ impl ClipboardManager {
 
     // --- Accessors ---
 
+    /// All items, pinned first, each group newest first.
     pub fn get_history(&self) -> Vec<ClipboardItem> {
         self.history.clone()
     }
@@ -545,20 +554,24 @@ impl ClipboardManager {
         }
     }
 
+    /// The item with this id.
     pub fn get_item(&self, id: &str) -> Option<&ClipboardItem> {
         self.history.iter().find(|item| item.id == id)
     }
 
+    /// Removes every item that is not pinned.
     pub fn clear(&mut self) {
         self.history.retain(|item| item.pinned);
         self.save_history();
     }
 
+    /// Removes the item with this id.
     pub fn remove_item(&mut self, id: &str) {
         self.history.retain(|item| item.id != id);
         self.save_history();
     }
 
+    /// Pins or unpins an item; returns it as it is now.
     pub fn toggle_pin(&mut self, id: &str) -> Option<ClipboardItem> {
         // Find the item and toggle its pin status
         let pos = self.history.iter().position(|i| i.id == id)?;
@@ -610,6 +623,7 @@ impl ClipboardManager {
         true
     }
 
+    /// The auto-delete setting: removes unpinned items older than the interval; true if any went.
     pub fn cleanup_old_items(&mut self, interval_minutes: u64) -> bool {
         if interval_minutes == 0 {
             return false;
@@ -647,6 +661,8 @@ impl ClipboardManager {
 
     // --- Paste Logic ---
 
+    /// Remembers what Win11Clip is about to put on the clipboard, so the watcher does not add it
+    /// again as a new copy.
     pub fn mark_as_pasted(&mut self, item: &ClipboardItem) {
         match &item.content {
             ClipboardContent::Text(text) => {
@@ -673,6 +689,7 @@ impl ClipboardManager {
         self.last_added_text_hash = Some(calculate_hash(&text));
     }
 
+    /// Puts an item on the system clipboard for a paste (marked as pasted first).
     pub fn prepare_item_for_paste(&mut self, item: &ClipboardItem) -> Result<(), String> {
         // 1. Prevent loop: Mark as pasted before OS action
         self.mark_as_pasted(item);

@@ -1,5 +1,22 @@
-//! Win11Clip library
-//! This module re-exports the core functionality for use as a library
+//! Win11Clip's library: everything the app does that does not need the running Tauri app.
+//! `main.rs` and `src/app/` (the binary) build the windows and call into these modules.
+//!
+//! - History and the clipboard: `clipboard_manager` (history store, reading and writing the
+//!   system clipboard), `emoji_manager` (recently used emojis), `user_settings`
+//!   (`user_settings.json`), `legacy_data` (one-time copy of the old name's data)
+//! - The paste path: `focus_manager` (remember and give back the target window; X11 and GNOME
+//!   Wayland via window-calls), `paste_sync` (X11 focus barriers), `input_simulator` (the
+//!   Ctrl+V keystroke), `keep_open` (paste from a picker without closing the popup),
+//!   `permission_checker` (uinput access)
+//! - clipsync: `clipsync_notify` (tell clipsync a change is a paste, Send to devices),
+//!   `clipsync_feed` (devices and incoming images from clipsync's status feed)
+//! - Desktop integration: `shortcut_manager` (Super+V and friends on every desktop),
+//!   `ibus_hotkey` (IBus's Super+. clash), `autostart_manager` (start at login),
+//!   `adaptive_dock`, `theme_manager` (dark or light, tray icon), `rendering_env`
+//!   (transparency support), `window_position` (popup placement on Wayland), `session`
+//!   (Wayland or X11)
+//! - Names and paths: `app_id` (every name the app is known by), `spawn_at_path`
+//! - Debugging: `show_debug` (`W11C_SHOW_DEBUG=1` timing log)
 
 pub mod adaptive_dock;
 pub mod app_id;
@@ -7,10 +24,8 @@ pub mod autostart_manager;
 pub mod clipboard_manager;
 pub mod clipsync_feed;
 pub mod clipsync_notify;
-pub mod config_manager;
 pub mod emoji_manager;
 pub mod focus_manager;
-pub mod gif_manager;
 pub mod ibus_hotkey;
 pub mod input_simulator;
 pub mod keep_open;
@@ -24,27 +39,4 @@ pub mod show_debug;
 pub mod spawn_at_path;
 pub mod theme_manager;
 pub mod user_settings;
-
-pub use clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
-pub use config_manager::ConfigManager;
-pub use emoji_manager::{EmojiManager, EmojiUsage};
-pub use focus_manager::{restore_focused_window, save_focused_window};
-
-pub use focus_manager::{x11_activate_window_by_title, x11_robust_activate};
-pub use gif_manager::{paste_gif_to_clipboard, paste_gif_to_clipboard_with_uri};
-pub use permission_checker::{
-    check_permissions, fix_permissions_now, is_first_run, mark_first_run_complete, reset_first_run,
-    PermissionStatus,
-};
-pub use rendering_env::{get_rendering_env, get_rendering_environment, RenderingEnv};
-pub use session::{get_session_type, is_wayland, is_x11, SessionType};
-pub use shortcut_manager::{
-    auto_resolve_conflicts, check_shortcut_tools, detect_conflicts, detect_shortcut_conflicts,
-    get_desktop_environment, register_de_shortcut, register_global_shortcut, resolve_conflicts,
-    unregister_global_shortcut, ConflictDetectionResult, ShortcutConflict, ShortcutToolsStatus,
-};
-pub use theme_manager::{
-    clear_theme_cache, get_system_color_scheme, is_event_listener_running, start_theme_listener,
-    ColorScheme, ThemeInfo,
-};
-pub use user_settings::{UserSettings, UserSettingsManager};
+pub mod window_position;

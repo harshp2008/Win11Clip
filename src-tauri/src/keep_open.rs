@@ -39,6 +39,7 @@ pub trait Desk {
     fn sleep(&mut self, duration: Duration);
 }
 
+/// How a keep-open paste ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Pasted, and the popup has focus again.
@@ -71,6 +72,7 @@ fn wait_for_focus(desk: &mut impl Desk, window: u64) -> bool {
     }
 }
 
+/// Pastes into the saved target window and gives focus back to the popup.
 pub fn paste(desk: &mut impl Desk, guard: &AtomicBool, shift: bool) -> Result<Outcome, String> {
     let target = desk.target();
     if target == 0 {

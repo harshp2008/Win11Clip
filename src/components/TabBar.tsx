@@ -1,3 +1,6 @@
+/**
+ * The popup's tab row (Clipboard, Symbols, Emoji, Kaomoji), with arrow-key focus.
+ */
 import { forwardRef, useRef, useImperativeHandle, useCallback, useState } from 'react'
 import { clsx } from 'clsx'
 import { ClipboardList, Smile, Type, Omega } from 'lucide-react'
@@ -21,7 +24,6 @@ const ALL_TABS: { id: ActiveTab; label: string; icon: typeof ClipboardList }[] =
   { id: 'symbols', label: 'Symbols', icon: Omega },
   { id: 'emoji', label: 'Emoji', icon: Smile },
   { id: 'kaomoji', label: 'Kaomoji', icon: Type },
-  // { id: 'gifs', label: 'GIFs', icon: Image },
 ]
 
 export const TabBar = forwardRef<TabBarRef, TabBarProps>(function TabBar(

@@ -1,5 +1,4 @@
-//! Session Detection Module
-//! Detects whether we're running on Wayland or X11 session.
+//! Whether the session is Wayland or X11.
 //! Evaluated lazily once and cached for performance.
 
 use std::env;
@@ -8,6 +7,7 @@ use std::sync::OnceLock;
 /// Cached session type singleton
 static SESSION_TYPE: OnceLock<SessionType> = OnceLock::new();
 
+/// The kind of desktop session the app runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionType {
     Wayland,

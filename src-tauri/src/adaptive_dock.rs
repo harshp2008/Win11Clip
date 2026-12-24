@@ -29,7 +29,6 @@ pub const WIN11CLIP_APP_IDS: &[&str] = &[
 pub const BYPASS_VALUE: &str = "bypass";
 
 /// Checks if the Adaptive Dock extension is installed or enabled in GNOME Shell.
-#[tauri::command]
 pub fn is_adaptive_dock_installed() -> bool {
     // 1. Check user extension directory: ~/.local/share/gnome-shell/extensions/adaptive-dock@harsh.patel
     if let Some(data_dir) = dirs::data_dir() {

@@ -10,6 +10,7 @@ const migrate = () => invoke<boolean>('autostart_migrate')
 // Remembers the choice, then enables or disables the entry to match
 const setChoice = (enabled: boolean) => invoke('set_start_at_login', { enabled })
 
+/** The real state of the start-at-login entry, and changing it (Settings and the wizard). */
 export function useAutostart() {
   const [enabled, setEnabled] = useState(false)
   const [loading, setLoading] = useState(true)

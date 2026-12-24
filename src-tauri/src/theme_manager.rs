@@ -1,5 +1,5 @@
-//! Theme Manager Module
-//! Detects system color scheme preference via XDG Desktop Portal.
+//! Dark or light: the system colour scheme through the XDG Desktop Portal, and the tray icon
+//! that follows it (Settings: dynamic tray icon).
 //! This is essential for DEs like COSMIC that use the portal standard
 //! instead of GNOME settings.
 
@@ -198,13 +198,6 @@ fn read_cosmic_theme_file() -> Result<bool, Box<dyn std::error::Error>> {
     }
 
     Err("COSMIC config file not found".into())
-}
-
-/// Clear the cached theme value (useful when system theme changes)
-pub async fn clear_theme_cache() {
-    if let Some(cache) = SYSTEM_THEME.get() {
-        *cache.write().await = None;
-    }
 }
 
 /// Start listening for theme changes via D-Bus signals

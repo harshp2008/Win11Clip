@@ -1,3 +1,7 @@
+/**
+ * The first-run wizard's steps: welcome, permissions, shortcuts (and conflicts), start at
+ * login, terminal pasting, done.
+ */
 import { invoke } from '@tauri-apps/api/core'
 import { useState, useEffect } from 'react'
 import { clsx } from 'clsx'
@@ -517,7 +521,11 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           <WizardButton
             {...buttonTheme}
             id="copy-path"
-            onClick={() => copyToClipboard('spawn-at spawn --anchor cursor -o -15 -15 -m 10 -c io.github.harshp2008.win11clip win11clip --clipboard')}
+            onClick={() =>
+              copyToClipboard(
+                'spawn-at spawn --anchor cursor -o -15 -15 -m 10 -c io.github.harshp2008.win11clip win11clip --clipboard'
+              )
+            }
           >
             <span className="flex items-center justify-center gap-2">
               <Copy className="w-4 h-4" />
@@ -670,16 +678,37 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
             isDark ? 'text-win11-text-secondary' : 'text-win11Light-text-secondary'
           )}
         >
-          Terminal emulators require <kbd className={clsx("px-1.5 py-0.5 rounded font-mono text-xs border", isDark ? "bg-win11-bg-tertiary border-win11-border-subtle" : "bg-win11Light-bg-tertiary border-win11Light-border")}>Ctrl+Shift+V</kbd> instead of the standard shortcut. Use this simple shortcut to paste into any terminal or CLI:
+          Terminal emulators require{' '}
+          <kbd
+            className={clsx(
+              'px-1.5 py-0.5 rounded font-mono text-xs border',
+              isDark
+                ? 'bg-win11-bg-tertiary border-win11-border-subtle'
+                : 'bg-win11Light-bg-tertiary border-win11Light-border'
+            )}
+          >
+            Ctrl+Shift+V
+          </kbd>{' '}
+          instead of the standard shortcut. Use this simple shortcut to paste into any terminal or
+          CLI:
         </p>
       </div>
 
       <div className="flex flex-col gap-3 mb-6 text-sm text-left px-2">
-        <div className={clsx("flex items-start gap-3 p-3 rounded-win11 border", isDark ? "bg-win11-bg-tertiary border-win11-border-subtle" : "bg-win11Light-bg-tertiary border-win11Light-border")}>
+        <div
+          className={clsx(
+            'flex items-start gap-3 p-3 rounded-win11 border',
+            isDark
+              ? 'bg-win11-bg-tertiary border-win11-border-subtle'
+              : 'bg-win11Light-bg-tertiary border-win11Light-border'
+          )}
+        >
           <Keyboard className="w-5 h-5 mt-0.5 opacity-70" />
           <div>
-            <p className="font-medium mb-0.5">Shift + Click  /  Shift + Enter</p>
-            <p className="opacity-70 text-xs leading-relaxed">Hold Shift while clicking any text item or pressing Enter</p>
+            <p className="font-medium mb-0.5">Shift + Click / Shift + Enter</p>
+            <p className="opacity-70 text-xs leading-relaxed">
+              Hold Shift while clicking any text item or pressing Enter
+            </p>
           </div>
         </div>
       </div>

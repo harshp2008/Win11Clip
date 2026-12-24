@@ -1,3 +1,6 @@
+/**
+ * The frame every picker tab uses: header, sub-header, scrolling body and footer.
+ */
 import { clsx } from 'clsx'
 import { ReactNode } from 'react'
 

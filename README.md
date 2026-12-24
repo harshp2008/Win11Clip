@@ -3,7 +3,7 @@
 
   # Win11Clip
 
-  **The aesthetic Windows 11 clipboard manager for Linux — fully hardened for modern Wayland & cursor positioning.**
+  **The aesthetic Windows 11 clipboard manager for Linux — hardened for modern Wayland & cursor positioning.**
 
   [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
   [![Tauri](https://img.shields.io/badge/Built_With-Tauri_v2-24C8D6?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/)
@@ -213,6 +213,16 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 
 ---
 
+## ⚠️ Known limits
+
+- **Rich text pastes as plain text:** the formatting of a copied rich-text item is lost on paste.
+- **Large images:** an image over about 16 MB never reaches the clipboard, and no error is shown.
+- **Emoji picker:** clicking several emojis quickly can close the popup.
+
+The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS.md).
+
+---
+
 ## 🔁 clipsync (optional)
 
 [clipsync](https://github.com/harshp2008/clipsync-lab) syncs the clipboard between your devices. Win11Clip works without it; when it runs on the same computer, Win11Clip:
@@ -247,8 +257,12 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (17 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (25 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
+
+- `scripts/test-*.sh` check the installer and shortcut setup in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.
+
+How the code is laid out, how a paste works, and where to change what: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 To try a build in place of the installed package, with a one-line revert: [docs/install-test-build.md](docs/install-test-build.md). All documentation: [docs/README.md](docs/README.md).
 

@@ -7,7 +7,7 @@ import type { ThemeInfo } from '../types/clipboard'
  * Query the backend for system color scheme via XDG Desktop Portal.
  * This works with COSMIC, GNOME, KDE, and other portal-compliant DEs.
  */
-export async function getSystemThemeFromPortal(): Promise<boolean | null> {
+async function getSystemThemeFromPortal(): Promise<boolean | null> {
   try {
     const themeInfo = await invoke<ThemeInfo>('get_system_theme')
     if (themeInfo.source !== 'default') {

@@ -272,8 +272,8 @@ install: install-extension enable-extension
 		echo -e "$(RED)Run 'npm run tauri:build' or 'make build' as your normal user first.$(RESET)"; \
 		exit 1; \
 	fi
-	@# Stop any running instances safely
-	@killall -9 $(APP_NAME)-bin $(OLD_NAME)-bin 2>/dev/null || $(KILL_APP) -9
+	@# Stop any running instance, by the executable's exact name only (KILL_APP, never killall or pkill -f)
+	@$(KILL_APP) -9
 	@# Install binary to lib directory
 	@mkdir -p $(DESTDIR)$(LIBDIR)/$(APP_NAME)
 	install -Dm755 src-tauri/target/release/$(APP_NAME)-bin $(DESTDIR)$(LIBDIR)/$(APP_NAME)/$(APP_NAME)-bin

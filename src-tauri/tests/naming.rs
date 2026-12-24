@@ -499,11 +499,19 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
         "migrates the old autostart entry",
     ),
     (
-        "src-tauri/src/shortcut_manager.rs",
+        "src-tauri/src/shortcut_manager/entries.rs",
         "recognises and replaces old shortcut commands; the shortcut ids are stable keys",
     ),
     (
-        "src-tauri/src/focus_manager.rs",
+        "src-tauri/src/shortcut_manager/mod.rs",
+        "removes the shortcuts earlier releases wrote",
+    ),
+    (
+        "src-tauri/src/shortcut_manager/app_id_tests.rs",
+        "tests of the above",
+    ),
+    (
+        "src-tauri/src/focus_manager/wayland.rs",
         "still recognises the old popup class",
     ),
     (
@@ -523,6 +531,10 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
     ("scripts/test-rename.sh", "tests of the above"),
     ("scripts/test-shortcut-app-id.sh", "tests of the above"),
     (
+        "scripts/test-stop-app-exact.sh",
+        "stops the old binary and AppImage by name",
+    ),
+    (
         "Makefile",
         "OLD_NAME: installs over and uninstalls an old install",
     ),
@@ -535,8 +547,10 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
 /// Files that may say "Clipboard History" as a name: the old window title and menu name.
 const MAY_SAY_CLIPBOARD_HISTORY: &[(&str, &str)] = &[
     ("src-tauri/src/app_id.rs", "LEGACY_DISPLAY_NAME"),
-    ("src-tauri/src/focus_manager.rs", "still recognises the old popup title"),
-    ("src-tauri/src/shortcut_manager.rs", "the old marker comments, and KDE's Klipper"),
+    ("src-tauri/src/focus_manager/wayland.rs", "still recognises the old popup title"),
+    ("src-tauri/src/shortcut_manager/entries.rs", "the old marker comments"),
+    ("src-tauri/src/shortcut_manager/conflicts.rs", "KDE's Klipper"),
+    ("src-tauri/src/shortcut_manager/app_id_tests.rs", "fixtures of the old markers"),
     ("src-tauri/src/autostart_manager.rs", "test fixture of the old entry"),
     ("src-tauri/src/legacy_data.rs", "doc comment"),
     ("scripts/install.sh", "comments about the old menu entry"),
@@ -546,7 +560,7 @@ const MAY_SAY_CLIPBOARD_HISTORY: &[(&str, &str)] = &[
     ("README.md", "the upgrade section"),
     ("src-tauri/tests/naming.rs", "this test"),
     ("LICENSE", "the upstream copyright line"),
-    ("src/SettingsApp.tsx", "names the feature Super+V opens ('Open Clipboard History', next to 'Open Emoji Picker'), not the app"),
+    ("src/components/settings/KeyboardShortcutsSection.tsx", "names the feature Super+V opens ('Open Clipboard History', next to 'Open Emoji Picker'), not the app"),
 ];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -648,7 +662,10 @@ fn the_upstream_project_is_only_credited_and_handled_where_expected() {
         ("scripts/test-rename.sh", "fixtures"),
         ("scripts/test-shortcut-app-id.sh", "fixtures"),
         ("src-tauri/src/app_id.rs", "UPSTREAM_APP_ID"),
-        ("src-tauri/src/shortcut_manager.rs", "older shortcut forms"),
+        (
+            "src-tauri/src/shortcut_manager/app_id_tests.rs",
+            "older shortcut forms",
+        ),
         (
             "src-tauri/src/adaptive_dock.rs",
             "dock entries of the old id",
@@ -660,10 +677,6 @@ fn the_upstream_project_is_only_credited_and_handled_where_expected() {
             "the upstream copyright in the packaged license, and a note",
         ),
         ("aur/win11clip.install", "none expected"),
-        (
-            ".github/FUNDING.yml",
-            "the sponsor button: the owner's decision",
-        ),
         (
             ".all-contributorsrc",
             "the contributors of the upstream project",

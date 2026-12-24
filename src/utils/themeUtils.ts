@@ -1,3 +1,6 @@
+/**
+ * Opacity steps and background styles derived from the background-opacity settings.
+ */
 export function calculateSecondaryOpacity(baseOpacity: number): number {
   if (baseOpacity < 0) {
     return 0.2
@@ -7,11 +10,13 @@ export function calculateSecondaryOpacity(baseOpacity: number): number {
   return Math.min(secondary, 1.0)
 }
 
+/** One step more opaque than the secondary opacity, at most 1. */
 export function calculateTertiaryOpacity(baseOpacity: number): number {
   const tertiary = calculateSecondaryOpacity(baseOpacity) + 0.3
   return Math.min(tertiary, 1.0)
 }
 
+/** Background of small surfaces (tab bar, buttons, search field, pills) at the given opacity. */
 export function getTertiaryBackgroundStyle(isDark: boolean, opacity: number) {
   if (isDark) {
     return opacity >= 1
@@ -23,6 +28,7 @@ export function getTertiaryBackgroundStyle(isDark: boolean, opacity: number) {
     : { backgroundColor: `rgba(229, 229, 229, ${opacity})` }
 }
 
+/** Background of cards (history rows, clipsync tiles) at the given opacity. */
 export function getCardBackgroundStyle(isDark: boolean, opacity: number) {
   if (isDark) {
     return opacity >= 1

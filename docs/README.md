@@ -3,6 +3,7 @@
 | Page | What it is for |
 |---|---|
 | [../README.md](../README.md) | install, shortcuts, troubleshooting, development |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | how the code is laid out, how Super+V and a paste work, where to change what |
 | [clipsync.md](clipsync.md) | Win11Clip with clipsync: settings, what shows, how matching works, limits |
 | [install-test-build.md](install-test-build.md) | try a build in place of the installed package, with a one-line revert |
 | [release-notes/](release-notes/index.md) | what changed in each release, and what is not released yet |

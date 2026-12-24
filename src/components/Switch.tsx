@@ -1,3 +1,6 @@
+/**
+ * The on/off switch used by Settings and the Setup Wizard.
+ */
 import { clsx } from 'clsx'
 
 export function Switch({
