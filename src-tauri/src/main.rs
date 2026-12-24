@@ -472,38 +472,6 @@ fn set_window_always_on_top(app: AppHandle, always_on_top: bool) -> Result<(), S
 }
 
 #[tauri::command]
-async fn paste_gif_from_url(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<(), String> {
-    let _paste_guard = state.paste_gate.lock().await;
-
-    // 1. Download (Blocking) - Window stays open to show loading if UI supports it
-    let url_clone = url.clone();
-    let file_uri = tokio::task::spawn_blocking(move || {
-        win11clip_lib::gif_manager::paste_gif_to_clipboard_with_uri(&url_clone)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| e.to_string())?;
-
-    // 2. Mark as pasted
-    if let Some(uri) = file_uri {
-        let mut manager = state.clipboard_manager.lock();
-        manager.mark_text_as_pasted(&uri);
-        if let Some(trimmed) = uri.strip_suffix('\n') {
-            manager.mark_text_as_pasted(trimmed);
-        }
-    }
-
-    // 3. Prepare Environment & Paste
-    PasteHelper::execute_paste_pipeline(&app, false).await?;
-
-    Ok(())
-}
-
-#[tauri::command]
 async fn finish_paste(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _paste_guard = state.paste_gate.lock().await;
     PasteHelper::execute_paste_pipeline(&app, false).await?;
@@ -1593,7 +1561,6 @@ fn main() {
             dismiss_clipsync_pending,
             send_item_to_devices,
             get_recent_emojis,
-            paste_gif_from_url,
             finish_paste,
             finish_setup, // Register the new command
             set_mouse_state,

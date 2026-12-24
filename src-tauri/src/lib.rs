@@ -10,7 +10,6 @@ pub mod clipsync_notify;
 pub mod config_manager;
 pub mod emoji_manager;
 pub mod focus_manager;
-pub mod gif_manager;
 pub mod ibus_hotkey;
 pub mod input_simulator;
 pub mod keep_open;
