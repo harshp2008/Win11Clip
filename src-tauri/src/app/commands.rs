@@ -57,21 +57,25 @@ pub(crate) async fn send_item_to_devices(
     result
 }
 
+/// The whole clipboard history, pinned items included, newest first.
 #[tauri::command]
 pub(crate) fn get_history(state: State<AppState>) -> Vec<ClipboardItem> {
     state.clipboard_manager.lock().get_history()
 }
 
+/// "Clear all": removes every item that is not pinned.
 #[tauri::command]
 pub(crate) fn clear_history(state: State<AppState>) {
     state.clipboard_manager.lock().clear();
 }
 
+/// Removes one item from the history.
 #[tauri::command]
 pub(crate) fn delete_item(state: State<AppState>, id: String) {
     state.clipboard_manager.lock().remove_item(&id);
 }
 
+/// Pins or unpins an item; returns it as it is now.
 #[tauri::command]
 pub(crate) fn toggle_pin(state: State<AppState>, id: String) -> Option<ClipboardItem> {
     let result = state.clipboard_manager.lock().toggle_pin(&id);
@@ -81,11 +85,13 @@ pub(crate) fn toggle_pin(state: State<AppState>, id: String) -> Option<Clipboard
     result
 }
 
+/// Recently used emojis for the emoji tab.
 #[tauri::command]
 pub(crate) fn get_recent_emojis(state: State<AppState>) -> Vec<EmojiUsage> {
     state.emoji_manager.lock().get_recent()
 }
 
+/// The popup reports whether the pointer is over it (used when focus leaves the popup).
 #[tauri::command]
 pub(crate) fn set_mouse_state(state: State<AppState>, inside: bool) {
     state.is_mouse_inside.store(inside, Ordering::Relaxed);
@@ -137,12 +143,16 @@ pub(crate) fn debug_log(message: String) {
 
 // --- User Settings Commands ---
 
+/// The saved settings (defaults for keys the file lacks).
 #[tauri::command]
 pub(crate) fn get_user_settings() -> Result<UserSettings, String> {
     let manager = UserSettingsManager::new();
     Ok(manager.load())
 }
 
+/// Saves the settings (keeping the start-at-login choice, which only `set_start_at_login` writes),
+/// applies the history size, clipsync activity and tray icon, and sends `app-settings-changed` to
+/// every window.
 #[tauri::command]
 pub(crate) fn set_user_settings(
     app: AppHandle,
@@ -213,6 +223,8 @@ pub(crate) fn is_theme_listener_active() -> bool {
     theme_manager::is_event_listener_running()
 }
 
+/// Pastes a history item into the window that had focus before the popup; `shift_held` pastes
+/// with Ctrl+Shift+V (terminals).
 #[tauri::command]
 pub(crate) async fn paste_item(
     app: AppHandle,
@@ -274,6 +286,8 @@ pub(crate) async fn paste_item(
     Ok(())
 }
 
+/// Pastes text that is not in the history (an emoji, symbol or kaomoji). The pickers ask to keep
+/// the popup open (keep_open.rs).
 #[tauri::command]
 pub(crate) async fn paste_text(
     app: AppHandle,
@@ -348,6 +362,8 @@ pub(crate) fn set_window_always_on_top(app: AppHandle, always_on_top: bool) -> R
     }
 }
 
+/// The Setup Wizard's last step: marks the first run done, closes the wizard and tells the popup
+/// to stop waiting for it.
 #[tauri::command]
 pub(crate) async fn finish_setup(app: AppHandle) -> Result<(), String> {
     // 0. Register Adaptive Dock bypass state if installed or applicable

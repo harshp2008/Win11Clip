@@ -6,6 +6,7 @@ use super::*;
 // Error Handling
 // =============================================================================
 
+/// Why registering a shortcut failed.
 #[derive(Debug)]
 pub enum ShortcutError {
     Io(io::Error),

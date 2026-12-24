@@ -133,6 +133,7 @@ fn warm_up_uinput() {
 
 type PasteStrategy = (&'static str, fn(bool) -> Result<(), PasteFailure>);
 
+/// Sends the paste keystroke to the focused window: Ctrl+V, or Ctrl+Shift+V when `shift_held`.
 pub fn simulate_paste_keystroke(shift_held: bool) -> Result<(), String> {
     let is_terminal = shift_held;
 

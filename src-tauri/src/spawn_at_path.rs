@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+/// spawn-at's command name, used when no own copy is installed.
 pub const SPAWN_AT_NAME: &str = "spawn-at";
 
 fn is_executable_file(path: &Path) -> bool {
@@ -37,6 +38,7 @@ pub fn shell_command_in(home: Option<&Path>) -> String {
     }
 }
 
+/// The spawn-at command for a shell command line (`shell_command_in` for this user's home).
 pub fn shell_command() -> String {
     shell_command_in(dirs::home_dir().as_deref())
 }
@@ -53,6 +55,7 @@ pub fn desktop_exec_in(home: Option<&Path>) -> String {
     }
 }
 
+/// The spawn-at command for a desktop entry's `Exec=` (`desktop_exec_in` for this user's home).
 pub fn desktop_exec() -> String {
     desktop_exec_in(dirs::home_dir().as_deref())
 }

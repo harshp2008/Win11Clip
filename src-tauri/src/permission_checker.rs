@@ -5,6 +5,7 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Whether the app can use /dev/uinput, and what to do if not (Setup Wizard).
 #[derive(serde::Serialize, Clone)]
 pub struct PermissionStatus {
     pub uinput_accessible: bool,

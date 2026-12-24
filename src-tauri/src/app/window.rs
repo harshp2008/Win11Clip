@@ -5,9 +5,11 @@ use crate::*;
 
 // --- Window Controller (Visibility & Positioning) ---
 
+/// Show, hide, toggle and place the popup window (`main`).
 pub(crate) struct WindowController;
 
 impl WindowController {
+    /// Super+V with no tab asked for: shows the popup, or hides it if it is showing.
     pub fn toggle(app: &AppHandle) {
         Self::toggle_with_tab(app, None);
     }
@@ -148,12 +150,14 @@ impl WindowController {
         });
     }
 
+    /// Hides the popup.
     pub fn hide(app: &AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.hide();
         }
     }
 
+    /// Places the popup (pointer on X11, bottom centre on Wayland) and shows it on top.
     pub(crate) fn position_and_show(window: &WebviewWindow, app: &AppHandle, snap_to_cursor: bool) {
         if is_wayland() {
             Self::position_for_wayland(window);
@@ -273,6 +277,7 @@ impl WindowController {
         }
     }
 
+    /// Wayland: bottom centre of the first monitor (the pointer position is not available).
     pub(crate) fn position_for_wayland(window: &WebviewWindow) {
         if let Ok(monitors) = window.available_monitors() {
             if !monitors.is_empty() {
@@ -284,6 +289,7 @@ impl WindowController {
         }
     }
 
+    /// X11: next to the pointer, kept inside the monitor it is on.
     pub(crate) fn position_for_non_wayland(window: &WebviewWindow) {
         let (cursor_x, cursor_y) = match Self::get_cursor_position(window) {
             Some(pos) => pos,
@@ -304,6 +310,7 @@ impl WindowController {
         }
     }
 
+    /// The monitor that contains the point, if any.
     pub(crate) fn find_monitor_containing(
         window: &WebviewWindow,
         x: i32,
@@ -316,6 +323,7 @@ impl WindowController {
         })
     }
 
+    /// The popup's position at the point, moved so the whole popup stays on the monitor.
     pub(crate) fn clamp_window_to_monitor(
         window: &WebviewWindow,
         monitor: &Monitor,
@@ -336,6 +344,7 @@ impl WindowController {
         PhysicalPosition::new(safe_x, safe_y)
     }
 
+    /// The pointer position: from Tauri, else xdotool, else X11 directly.
     pub(crate) fn get_cursor_position(window: &WebviewWindow) -> Option<(i32, i32)> {
         if let Ok(pos) = window.cursor_position() {
             return Some((pos.x as i32, pos.y as i32));
@@ -353,6 +362,7 @@ impl WindowController {
         None
     }
 
+    /// The pointer position from `xdotool getmouselocation`.
     pub(crate) fn get_cursor_xdotool() -> Option<(i32, i32)> {
         let output = std::process::Command::new("xdotool")
             .args(["getmouselocation", "--shell"])
@@ -376,6 +386,7 @@ impl WindowController {
         x.zip(y)
     }
 
+    /// The pointer position from an X11 `QueryPointer`.
     pub(crate) fn get_cursor_x11() -> Option<(i32, i32)> {
         use x11rb::connection::Connection;
         use x11rb::protocol::xproto::ConnectionExt;
@@ -388,6 +399,7 @@ impl WindowController {
 
 // --- Settings Window Controller ---
 
+/// Opens the Settings window.
 pub(crate) struct SettingsController;
 
 impl SettingsController {

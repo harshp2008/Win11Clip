@@ -91,6 +91,7 @@ pub struct UserSettings {
     pub show_clipsync_activity: bool,
 }
 
+/// A kaomoji the user added in Settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CustomKaomoji {
     pub text: String,
@@ -149,6 +150,7 @@ impl UserSettings {
         self.start_at_login != Some(false)
     }
 
+    /// The auto-delete interval in minutes (0: off).
     pub fn auto_delete_interval_in_minutes(&self) -> u64 {
         if self.auto_delete_interval == 0 {
             return 0;

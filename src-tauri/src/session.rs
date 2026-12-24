@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 /// Cached session type singleton
 static SESSION_TYPE: OnceLock<SessionType> = OnceLock::new();
 
+/// The kind of desktop session the app runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionType {
     Wayland,

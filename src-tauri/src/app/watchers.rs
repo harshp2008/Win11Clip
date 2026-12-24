@@ -56,6 +56,8 @@ pub(crate) fn claim_source(
     source
 }
 
+/// Polls the system clipboard and adds new text, rich text and images to the history (skipping
+/// what Win11Clip itself just pasted).
 pub(crate) fn start_clipboard_watcher(
     app: AppHandle,
     clipboard_manager: Arc<Mutex<ClipboardManager>>,

@@ -7,6 +7,7 @@ use super::*;
 // Manual Instructions & Setup Status
 // =============================================================================
 
+/// Which tools the shortcut setup needs are present (Setup Wizard).
 #[derive(serde::Serialize)]
 pub struct ShortcutToolsStatus {
     pub desktop_environment: String,
@@ -20,6 +21,7 @@ pub struct ShortcutToolsStatus {
     pub can_auto_resolve_conflicts: bool,
 }
 
+/// Steps to add the shortcuts by hand on this desktop.
 pub fn get_manual_instructions(de: &str) -> String {
     let text = match de {
         "GNOME" => r#"**GNOME Settings:**

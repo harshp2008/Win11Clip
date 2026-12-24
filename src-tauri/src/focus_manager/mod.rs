@@ -21,6 +21,7 @@ const FOCUS_RESTORE_TIMEOUT: Duration = Duration::from_millis(750);
 /// Stores the ID of the window that had focus before we opened
 static LAST_FOCUSED_WINDOW: AtomicU32 = AtomicU32::new(0);
 
+/// X11: remembers the window that has focus, before the popup takes it.
 pub fn save_focused_window() {
     if !crate::session::is_x11() {
         return;
@@ -40,6 +41,7 @@ pub fn save_focused_window() {
     }
 }
 
+/// X11: gives focus back to the remembered window and waits until it has it.
 pub fn restore_focused_window() -> Result<bool, String> {
     let window_id = LAST_FOCUSED_WINDOW.load(Ordering::SeqCst);
 
@@ -52,6 +54,7 @@ pub fn restore_focused_window() -> Result<bool, String> {
     crate::paste_sync::restore_and_settle_focus(window_id, FOCUS_RESTORE_TIMEOUT)
 }
 
+/// X11: the window that has input focus now.
 pub fn get_focused_window() -> Option<u32> {
     crate::paste_sync::focused_window()
 }

@@ -57,6 +57,7 @@ impl ShowGate {
     }
 }
 
+/// The one gate shared by the second-instance handler and `notify_tab_applied`.
 pub(crate) static SHOW_GATE: std::sync::Mutex<ShowGate> = std::sync::Mutex::new(ShowGate::new());
 
 #[cfg(test)]

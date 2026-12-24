@@ -28,6 +28,7 @@ pub(super) fn escape_xml(s: &str) -> String {
 // Configuration
 // =============================================================================
 
+/// One desktop shortcut: its stable id, shown name, key binding and command.
 #[derive(Debug, Clone)]
 pub struct ShortcutConfig {
     pub id: &'static str,

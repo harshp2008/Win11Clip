@@ -3,9 +3,11 @@
 
 use crate::*;
 
+/// The ordinary paste: hide the popup, focus the target window, send the keystroke.
 pub(crate) struct PasteHelper;
 
 impl PasteHelper {
+    /// Runs the ordinary paste once the item is on the clipboard.
     pub(crate) async fn execute_paste_pipeline(
         app: &AppHandle,
         shift_held: bool,

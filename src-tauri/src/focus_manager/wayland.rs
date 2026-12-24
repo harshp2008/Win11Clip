@@ -51,6 +51,7 @@ where
 }
 
 impl WcWindow {
+    /// Whether this window is Win11Clip's popup (by class or title, old names included).
     #[inline]
     pub fn is_clipboard(&self) -> bool {
         let cls = self.wm_class.to_lowercase();
