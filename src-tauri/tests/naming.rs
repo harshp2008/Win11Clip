@@ -523,6 +523,10 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
     ("scripts/test-rename.sh", "tests of the above"),
     ("scripts/test-shortcut-app-id.sh", "tests of the above"),
     (
+        "scripts/test-stop-app-exact.sh",
+        "stops the old binary and AppImage by name",
+    ),
+    (
         "Makefile",
         "OLD_NAME: installs over and uninstalls an old install",
     ),
