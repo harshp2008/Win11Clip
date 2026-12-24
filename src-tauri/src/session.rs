@@ -1,5 +1,4 @@
-//! Session Detection Module
-//! Detects whether we're running on Wayland or X11 session.
+//! Whether the session is Wayland or X11.
 //! Evaluated lazily once and cached for performance.
 
 use std::env;

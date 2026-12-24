@@ -1,6 +1,5 @@
 /**
- * Symbol Service
- * Provides static data for symbols and special characters
+ * The symbols list (src/data/symbols.json), its categories and search.
  */
 import symbolsData from '../data/symbols.json'
 

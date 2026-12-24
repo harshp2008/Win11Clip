@@ -1,5 +1,5 @@
-//! Permission checker module for Win11Clip
-//! Handles uinput permission verification and fixing
+//! Whether the app may use /dev/uinput (the paste keystroke) and fixing it from the Setup Wizard,
+//! plus the "first run done" marker.
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;

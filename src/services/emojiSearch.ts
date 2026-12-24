@@ -1,6 +1,5 @@
 /**
- * Emoji Search Service
- * Uses Fuse.js for fast fuzzy search across emoji data
+ * Fuzzy emoji search (Fuse.js) over names and keywords.
  */
 import Fuse, { IFuseOptions } from 'fuse.js'
 import { loadEmojis, type Emoji } from './emojiService'

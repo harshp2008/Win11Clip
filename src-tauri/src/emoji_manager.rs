@@ -1,5 +1,4 @@
-//! Emoji Manager Module
-//! Handles emoji usage tracking with LRU (Least Recently Used) semantics and disk persistence.
+//! Recently used emojis (most recent first, the last 20), saved in `emoji_history.json`.
 
 use serde::{Deserialize, Serialize};
 use std::fs;

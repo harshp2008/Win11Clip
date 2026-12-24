@@ -1,5 +1,5 @@
-//! Theme Manager Module
-//! Detects system color scheme preference via XDG Desktop Portal.
+//! Dark or light: the system colour scheme through the XDG Desktop Portal, and the tray icon
+//! that follows it (Settings: dynamic tray icon).
 //! This is essential for DEs like COSMIC that use the portal standard
 //! instead of GNOME settings.
 

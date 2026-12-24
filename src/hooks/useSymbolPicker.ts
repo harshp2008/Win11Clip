@@ -1,6 +1,5 @@
 /**
- * Symbol Picker Hook
- * Manages symbol state, search, and recently used symbols
+ * State of the symbols tab: search, category and recently used symbols.
  */
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'

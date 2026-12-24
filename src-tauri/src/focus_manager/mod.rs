@@ -1,6 +1,5 @@
-//! Focus Manager Module
-//! Tracks and restores window focus for proper paste injection on X11.
-//! Also provides X11 window activation using EWMH protocols.
+//! Which window a paste goes to: remember the focused window before the popup opens, give it
+//! focus back before the keystroke.
 //!
 //! Layout: this file saves and restores the X11 target window around a paste; `x11.rs`
 //! activates windows on X11; `wayland.rs` does focus, saved target and keep-above on GNOME

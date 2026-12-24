@@ -1,5 +1,3 @@
-//! Rendering Environment Detection Module
-//!
 //! Centralised detection of environments where transparency and rounded corners
 //! must be disabled to avoid opacity rendering glitches (NVIDIA GPUs, AppImage builds).
 //!

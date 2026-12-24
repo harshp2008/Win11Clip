@@ -1,6 +1,5 @@
 /**
- * Emoji Service
- * Loads emoji data from emojilib and provides a clean interface for the application
+ * The emoji list, built from emojilib, with categories.
  */
 import emojilib from 'emojilib'
 
