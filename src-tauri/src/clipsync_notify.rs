@@ -298,5 +298,9 @@ pub fn send_again_now(
     item: Item,
     write: impl FnOnce() -> Result<(), String>,
 ) -> Result<String, String> {
+    // On X11 arboard stops offering what it wrote once its last handle is gone, unless a
+    // clipboard manager takes it over (GNOME's does; a bare X server has none). This handle
+    // keeps the item on offer until clipsync has read it (Win11Clip B31).
+    let _keep_offering = arboard::Clipboard::new().ok();
     send_again(&LAST_IMAGE, socket, item, SystemClipboard, write)
 }
