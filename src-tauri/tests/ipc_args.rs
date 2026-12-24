@@ -82,6 +82,12 @@ fn rust_commands() -> BTreeMap<String, BTreeSet<String>> {
             let keys = split_top_level(until_closing(&after_fn[paren + 1..], '(', ')'))
                 .iter()
                 .filter_map(|param| {
+                    // Line comments may sit between parameters.
+                    let param: String = param
+                        .lines()
+                        .map(|line| line.split("//").next().unwrap_or(""))
+                        .collect::<Vec<_>>()
+                        .join("\n");
                     let (name, kind) = param.split_once(':')?;
                     // Injected by Tauri, never sent by the frontend.
                     let injected = kind.contains("AppHandle") || kind.contains("State<");

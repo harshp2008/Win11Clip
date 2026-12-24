@@ -1,0 +1,6 @@
+{
+  "uuid": "w11c-test@win11clip.invalid",
+  "name": "Win11Clip GUI test driver",
+  "description": "Test only: runs JavaScript inside the nested GNOME Shell of scripts/gui-test. Never install it.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"]
+}
