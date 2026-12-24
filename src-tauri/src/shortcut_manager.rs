@@ -2810,7 +2810,6 @@ bind = CTRL ALT, V, exec, @CLIPBOARD_COMMAND@
 // =============================================================================
 
 /// Get the current desktop environment name
-#[tauri::command]
 pub fn get_desktop_environment() -> String {
     let xdg_current = env::var("XDG_CURRENT_DESKTOP")
         .unwrap_or_default()

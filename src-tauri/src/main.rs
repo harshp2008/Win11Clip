@@ -323,25 +323,11 @@ fn set_start_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-fn is_settings_window_visible(app: AppHandle) -> bool {
-    app.get_webview_window("settings")
-        .map(|w| w.is_visible().unwrap_or(false))
-        .unwrap_or(false)
-}
-
 // --- Theme Detection Commands ---
 
 /// Get system color scheme from XDG Desktop Portal (supports COSMIC and other modern DEs)
 #[tauri::command]
 async fn get_system_theme() -> ThemeInfo {
-    theme_manager::get_system_color_scheme().await
-}
-
-/// Clear the cached theme value (useful when system theme might have changed)
-#[tauri::command]
-async fn refresh_system_theme() -> ThemeInfo {
-    theme_manager::clear_theme_cache().await;
     theme_manager::get_system_color_scheme().await
 }
 
@@ -522,18 +508,6 @@ async fn paste_gif_from_url(
 async fn finish_paste(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _paste_guard = state.paste_gate.lock().await;
     PasteHelper::execute_paste_pipeline(&app, false).await?;
-    Ok(())
-}
-
-#[tauri::command]
-async fn copy_text_to_clipboard(_state: State<'_, AppState>, text: String) -> Result<(), String> {
-    // 1. Update Internal Manager (for history consistency, optional but good)
-    // Only write to the system clipboard; the history manager is updated by the clipboard watcher if enabled.
-
-    use arboard::Clipboard;
-    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
-    clipboard.set_text(text).map_err(|e| e.to_string())?;
-
     Ok(())
 }
 
@@ -1674,10 +1648,7 @@ fn main() {
             get_user_settings,
             set_user_settings,
             set_start_at_login,
-            is_settings_window_visible,
-            copy_text_to_clipboard,
             get_system_theme,
-            refresh_system_theme,
             is_theme_listener_active,
             set_window_always_on_top,
             permission_checker::check_permissions,
@@ -1685,7 +1656,6 @@ fn main() {
             permission_checker::is_first_run,
             permission_checker::mark_first_run_complete,
             permission_checker::reset_first_run,
-            shortcut_manager::get_desktop_environment,
             shortcut_manager::register_de_shortcut,
             shortcut_manager::check_shortcut_tools,
             shortcut_manager::detect_conflicts,
@@ -1696,7 +1666,6 @@ fn main() {
             autostart_manager::autostart_migrate,
             rendering_env::get_rendering_environment,
             adaptive_dock::register_adaptive_dock_bypass,
-            adaptive_dock::is_adaptive_dock_installed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
