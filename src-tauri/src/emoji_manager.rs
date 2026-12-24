@@ -93,19 +93,6 @@ impl EmojiManager {
         self.recent.clone()
     }
 
-    /// Get top N most used emojis
-    pub fn get_top_used(&self, n: usize) -> Vec<EmojiUsage> {
-        let mut sorted = self.recent.clone();
-        // Sort descending by count, then by time
-        sorted.sort_by(|a, b| {
-            b.use_count
-                .cmp(&a.use_count)
-                .then_with(|| b.last_used.cmp(&a.last_used))
-        });
-        sorted.truncate(n);
-        sorted
-    }
-
     // --- Persistence Helpers ---
 
     fn history_path(&self) -> PathBuf {

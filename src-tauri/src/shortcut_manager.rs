@@ -432,34 +432,6 @@ pub fn register_global_shortcut() {
     }
 }
 
-pub fn unregister_global_shortcut() {
-    let handler = detect_handler();
-    println!("[ShortcutManager] Environment: {}", handler.name());
-
-    let command_path = get_command_path();
-    let spawn_at = crate::spawn_at_path::shell_command();
-
-    for shortcut in SHORTCUTS {
-        // Create a new config with the correct command path
-        let mut config = shortcut.clone();
-        let replaced_cmd = build_shortcut_command(config.command, command_path, &spawn_at);
-        config.command = Box::leak(replaced_cmd.into_boxed_str());
-
-        remove_older_entries(handler.as_ref(), shortcut, command_path, &spawn_at, false);
-
-        match handler.unregister(&config) {
-            Ok(_) => println!("[ShortcutManager] \u{2713} Unregistered '{}'", config.name),
-            Err(e) => eprintln!("[ShortcutManager] \u{2717} Failed '{}': {}", config.name, e),
-        }
-
-        // Add a delay to prevent gsettings async race conditions where reading the
-        // custom-keybindings array too quickly returns stale data, overwriting previous removals.
-        if handler.name().contains("GNOME") || handler.name().contains("Cinnamon") {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    }
-}
-
 // =============================================================================
 // Traits & Abstractions
 // =============================================================================

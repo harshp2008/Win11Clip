@@ -232,26 +232,6 @@ fn window_title_matches(name: &str, title: &str) -> bool {
 }
 
 /// High-level function to activate a window by title.
-/// Waits for the window to appear, then activates it using EWMH.
-///
-/// # Arguments
-/// * `title` - The window title to search for
-///
-/// # Returns
-/// * `Ok(())` if activation was successful
-/// * `Err(String)` if window not found or activation failed
-pub fn x11_activate_window_by_title(title: &str) -> Result<(), String> {
-    let window_id = wait_for_window_by_title(title, WINDOW_MAP_TIMEOUT)
-        .ok_or_else(|| format!("Window '{}' not found within timeout", title))?;
-
-    x11_activate_window_by_id(window_id)?;
-
-    // Small delay to let the WM process the activation
-    thread::sleep(Duration::from_millis(20));
-
-    Ok(())
-}
-
 /// Alternative activation that sets input focus directly.
 /// Use this as a fallback if _NET_ACTIVE_WINDOW doesn't work.
 pub fn x11_force_input_focus(window_id: u32) -> Result<(), String> {

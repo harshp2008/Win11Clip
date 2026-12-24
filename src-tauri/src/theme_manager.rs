@@ -200,13 +200,6 @@ fn read_cosmic_theme_file() -> Result<bool, Box<dyn std::error::Error>> {
     Err("COSMIC config file not found".into())
 }
 
-/// Clear the cached theme value (useful when system theme changes)
-pub async fn clear_theme_cache() {
-    if let Some(cache) = SYSTEM_THEME.get() {
-        *cache.write().await = None;
-    }
-}
-
 /// Start listening for theme changes via D-Bus signals
 /// This is more efficient than polling as it reacts to actual system changes
 pub async fn start_theme_listener(

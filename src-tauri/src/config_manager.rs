@@ -43,14 +43,6 @@ impl ConfigManager {
         self.state.clone()
     }
 
-    /// Updates the state in memory only. Use sync_to_disk() to flush.
-    pub fn update_state(&mut self, monitor_name: Option<String>, x: i32, y: i32) {
-        self.state.monitor_name = monitor_name;
-        self.state.x = x;
-        self.state.y = y;
-        self.dirty = true;
-    }
-
     /// Flushes changes to disk only if there are unsaved changes.
     pub fn sync_to_disk(&mut self) {
         if self.dirty {
