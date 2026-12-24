@@ -17,7 +17,7 @@ use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
 use win11clip_lib::clipsync_feed::{self, Feed, Kind as FeedKind};
 use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
-use win11clip_lib::config_manager::{resolve_window_position, ConfigManager};
+use win11clip_lib::config_manager::resolve_window_position;
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
 use win11clip_lib::focus_manager::x11_robust_activate;
 use win11clip_lib::focus_manager::{
@@ -113,7 +113,6 @@ static SHOW_GATE: std::sync::Mutex<ShowGate> = std::sync::Mutex::new(ShowGate::n
 pub struct AppState {
     clipboard_manager: Arc<Mutex<ClipboardManager>>,
     emoji_manager: Arc<Mutex<EmojiManager>>,
-    config_manager: Arc<Mutex<ConfigManager>>,
     is_mouse_inside: Arc<AtomicBool>,
     /// Serializes the complete clipboard/focus/input transaction. Locking only
     /// the virtual device still allows two commands to swap clipboard content
@@ -729,21 +728,13 @@ impl WindowController {
 
     pub fn hide(app: &AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
-            // FLUSH CONFIG TO DISK ON HIDE
-            if let Some(state) = app.try_state::<AppState>() {
-                if is_wayland() {
-                    state.config_manager.lock().sync_to_disk();
-                }
-            }
             let _ = window.hide();
         }
     }
 
     fn position_and_show(window: &WebviewWindow, app: &AppHandle, snap_to_cursor: bool) {
-        let state = app.state::<AppState>();
-
         if is_wayland() {
-            Self::position_for_wayland(window, &state);
+            Self::position_for_wayland(window);
         } else {
             Self::position_for_non_wayland(window);
         }
@@ -860,15 +851,11 @@ impl WindowController {
         }
     }
 
-    fn position_for_wayland(window: &WebviewWindow, state: &State<AppState>) {
-        let config = state.config_manager.lock();
-
+    fn position_for_wayland(window: &WebviewWindow) {
         if let Ok(monitors) = window.available_monitors() {
             if !monitors.is_empty() {
                 let win_size = window.outer_size().unwrap_or(PhysicalSize::new(360, 480));
-
-                let window_state = config.get_state();
-                let pos = resolve_window_position(&window_state, &monitors, win_size);
+                let pos = resolve_window_position(&monitors, win_size);
 
                 let _ = window.set_position(pos);
             }
@@ -1032,26 +1019,6 @@ impl SettingsController {
 }
 
 // --- Window Event Helper ---
-
-fn handle_window_moved_for_wayland(
-    window: &WebviewWindow,
-    state: &State<AppState>,
-    _pos: &PhysicalPosition<i32>,
-) {
-    if !is_wayland() || !window.is_visible().unwrap_or(false) {
-        return;
-    }
-
-    let _monitor_name = window
-        .current_monitor()
-        .ok()
-        .flatten()
-        .and_then(|m| m.name().map(|n| n.to_string()));
-
-    let _config = state.config_manager.lock();
-    // UPDATE MEMORY ONLY (No Disk I/O here)
-    // config.update_state(monitor_name, pos.x, pos.y);
-}
 
 // --- Background Listeners ---
 
@@ -1285,8 +1252,6 @@ fn main() {
 
     let emoji_manager = Arc::new(Mutex::new(EmojiManager::new(base_dir.clone())));
 
-    let config_manager = Arc::new(Mutex::new(ConfigManager::new(base_dir)));
-
     CLIPSYNC_FEED_ON.store(user_settings.show_clipsync_activity, Ordering::SeqCst);
     let clipsync_feed = Arc::new(Mutex::new(Feed::default()));
 
@@ -1337,7 +1302,6 @@ fn main() {
         .manage(AppState {
             clipboard_manager: clipboard_manager.clone(),
             emoji_manager: emoji_manager.clone(),
-            config_manager: config_manager.clone(),
             is_mouse_inside: is_mouse_inside.clone(),
             paste_gate: tokio::sync::Mutex::new(()),
             clipsync_feed: clipsync_feed.clone(),
@@ -1535,7 +1499,6 @@ fn main() {
                                 }
                                 if wayland_popup_has_focus() == Some(false) {
                                     if let Some(state) = window.try_state::<AppState>() {
-                                        state.config_manager.lock().sync_to_disk();
                                         state.is_mouse_inside.store(false, Ordering::Relaxed);
                                     }
                                     let _ = window.hide();
@@ -1545,17 +1508,9 @@ fn main() {
                         return;
                     }
 
-                    if is_wayland() {
-                        state.config_manager.lock().sync_to_disk();
-                    }
-
                     let _ = w_clone.hide();
                 }
 
-                WindowEvent::Moved(pos) => {
-                    let state = w_clone.state::<AppState>();
-                    handle_window_moved_for_wayland(&w_clone, &state, pos);
-                }
                 _ => {}
             });
 
