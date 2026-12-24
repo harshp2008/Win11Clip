@@ -11,6 +11,9 @@ import { EmptyState } from './EmptyState'
 import { HistoryItem } from './HistoryItem'
 import { useHistoryKeyboardNavigation } from '../hooks/useHistoryKeyboardNavigation'
 
+/** Sent when the shortcut switches an open popup to this tab: focus the first item. */
+export const FOCUS_FIRST_ITEM_EVENT = 'w11c-focus-first-item'
+
 export function ClipboardTab(props: {
   history: ClipboardItem[]
   isLoading: boolean
@@ -293,8 +296,10 @@ export function ClipboardTab(props: {
       }, 100)
     }
     const unlistenWindowShown = listen('window-shown', focusFirstItem)
+    globalThis.addEventListener(FOCUS_FIRST_ITEM_EVENT, focusFirstItem)
     return () => {
       unlistenWindowShown.then((u) => u())
+      globalThis.removeEventListener(FOCUS_FIRST_ITEM_EVENT, focusFirstItem)
     }
   }, [])
 
@@ -458,13 +463,15 @@ export function ClipboardTab(props: {
           )}
         </div>
       )}
-      
+
       {/* Terminal Paste Hint */}
       {history.length > 0 && !isLoading && (
-        <div className={clsx(
-          "w-full text-center text-[10px] pb-3 select-none",
-          isDark ? "text-white/40" : "text-black/40"
-        )}>
+        <div
+          className={clsx(
+            'w-full text-center text-[10px] pb-3 select-none',
+            isDark ? 'text-white/40' : 'text-black/40'
+          )}
+        >
           Hold Shift to paste in terminal
         </div>
       )}

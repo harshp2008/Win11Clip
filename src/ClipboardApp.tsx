@@ -16,6 +16,7 @@ import { useSystemThemePreference } from './utils/systemTheme'
 import { useRenderingEnv } from './hooks/useRenderingEnv'
 import type { ActiveTab, UserSettings } from './types/clipboard'
 import { ClipboardTab } from './components/ClipboardTab'
+import { FOCUS_FIRST_ITEM_EVENT } from './components/ClipboardTab'
 
 const DEFAULT_SETTINGS: UserSettings = {
   theme_mode: 'system',
@@ -165,6 +166,13 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         flushSync(() => {
           setActiveTab(tabName)
         })
+        // An open popup switched to the clipboard tab by the shortcut gets no window-shown
+        // event, so the list would not get keyboard focus and Enter would do nothing
+        // (Win11Clip B28). ClipboardTab focuses its first item on this event.
+        if (tabName === 'clipboard') {
+          // After the effects of the new tab have run, so its listener exists.
+          setTimeout(() => globalThis.dispatchEvent(new Event(FOCUS_FIRST_ITEM_EVENT)), 0)
+        }
         invoke('notify_tab_applied').catch((err) => {
           console.error('Failed to confirm tab applied:', err)
         })
