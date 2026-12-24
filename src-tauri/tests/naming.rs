@@ -499,8 +499,16 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
         "migrates the old autostart entry",
     ),
     (
-        "src-tauri/src/shortcut_manager.rs",
+        "src-tauri/src/shortcut_manager/entries.rs",
         "recognises and replaces old shortcut commands; the shortcut ids are stable keys",
+    ),
+    (
+        "src-tauri/src/shortcut_manager/mod.rs",
+        "removes the shortcuts earlier releases wrote",
+    ),
+    (
+        "src-tauri/src/shortcut_manager/app_id_tests.rs",
+        "tests of the above",
     ),
     (
         "src-tauri/src/focus_manager.rs",
@@ -540,7 +548,9 @@ const MAY_NAME_THE_OLD_COMMAND: &[(&str, &str)] = &[
 const MAY_SAY_CLIPBOARD_HISTORY: &[(&str, &str)] = &[
     ("src-tauri/src/app_id.rs", "LEGACY_DISPLAY_NAME"),
     ("src-tauri/src/focus_manager.rs", "still recognises the old popup title"),
-    ("src-tauri/src/shortcut_manager.rs", "the old marker comments, and KDE's Klipper"),
+    ("src-tauri/src/shortcut_manager/entries.rs", "the old marker comments"),
+    ("src-tauri/src/shortcut_manager/conflicts.rs", "KDE's Klipper"),
+    ("src-tauri/src/shortcut_manager/app_id_tests.rs", "fixtures of the old markers"),
     ("src-tauri/src/autostart_manager.rs", "test fixture of the old entry"),
     ("src-tauri/src/legacy_data.rs", "doc comment"),
     ("scripts/install.sh", "comments about the old menu entry"),
@@ -652,7 +662,10 @@ fn the_upstream_project_is_only_credited_and_handled_where_expected() {
         ("scripts/test-rename.sh", "fixtures"),
         ("scripts/test-shortcut-app-id.sh", "fixtures"),
         ("src-tauri/src/app_id.rs", "UPSTREAM_APP_ID"),
-        ("src-tauri/src/shortcut_manager.rs", "older shortcut forms"),
+        (
+            "src-tauri/src/shortcut_manager/app_id_tests.rs",
+            "older shortcut forms",
+        ),
         (
             "src-tauri/src/adaptive_dock.rs",
             "dock entries of the old id",
