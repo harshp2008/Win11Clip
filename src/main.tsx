@@ -8,7 +8,10 @@ import ClipboardApp from './ClipboardApp'
 import SettingsApp from './SettingsApp'
 import { SetupApp } from './setup'
 import type { ActiveTab } from './types/clipboard'
+import { trackShift } from './utils/shiftState'
 import './index.css'
+
+trackShift()
 
 /**
  * Main app wrapper that handles first-run check and launches setup window if needed

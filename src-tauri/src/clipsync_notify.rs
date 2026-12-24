@@ -255,3 +255,52 @@ pub fn paste<T>(item: Item, write: impl FnOnce() -> T) -> T {
         write,
     )
 }
+
+/// How long one request on clipsync's control socket may take.
+pub const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// "Send to devices": puts `item` on the clipboard (when it is not already there) and asks
+/// clipsync to send it, once. Returns clipsync's answer (`sent`, `not connected; ...`).
+///
+/// `ignore-next` comes first, so the clipboard change is not also synced as a copy; it is
+/// skipped when the clipboard already holds the item (clipsync would see no change and the
+/// notice would hit the next real copy, clipsync B23). Nothing is written when clipsync does
+/// not answer.
+pub fn send_again(
+    last: &LastImage,
+    socket: &Path,
+    item: Item,
+    probe: impl Probe,
+    write: impl FnOnce() -> Result<(), String>,
+) -> Result<String, String> {
+    let hash = match &item {
+        Item::Image(data) => calculate_hash(data),
+        Item::Text(_) => 0,
+    };
+    let wrote_this_image_last = hash != 0 && last.0.load(Ordering::SeqCst) == hash;
+    if !already_on_clipboard(item, wrote_this_image_last, probe, READ_BUDGET) {
+        let (code, message) = crate::clipsync_feed::request(socket, "ignore-next", SOCKET_TIMEOUT)?;
+        if code != 0 {
+            return Err(format!("clipsync: {message}"));
+        }
+        write()?;
+        last.0.store(hash, Ordering::SeqCst);
+    }
+    match crate::clipsync_feed::request(socket, "send", SOCKET_TIMEOUT)? {
+        (0, message) => Ok(message),
+        (_, message) => Err(message),
+    }
+}
+
+/// [`send_again`] with the app's own image record and the real clipboard.
+pub fn send_again_now(
+    socket: &Path,
+    item: Item,
+    write: impl FnOnce() -> Result<(), String>,
+) -> Result<String, String> {
+    // On X11 arboard stops offering what it wrote once its last handle is gone, unless a
+    // clipboard manager takes it over (GNOME's does; a bare X server has none). This handle
+    // keeps the item on offer until clipsync has read it (Win11Clip B31).
+    let _keep_offering = arboard::Clipboard::new().ok();
+    send_again(&LAST_IMAGE, socket, item, SystemClipboard, write)
+}

@@ -6,6 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { useClipboardHistory } from './hooks/useClipboardHistory'
+import { useClipsyncFeed } from './hooks/useClipsyncFeed'
 import { TabBar, TabBarRef } from './components/TabBar'
 import { DragHandle } from './components/DragHandle'
 import { EmojiPicker } from './components/EmojiPicker'
@@ -16,6 +17,7 @@ import { useSystemThemePreference } from './utils/systemTheme'
 import { useRenderingEnv } from './hooks/useRenderingEnv'
 import type { ActiveTab, UserSettings } from './types/clipboard'
 import { ClipboardTab } from './components/ClipboardTab'
+import { FOCUS_FIRST_ITEM_EVENT } from './components/ClipboardTab'
 
 const DEFAULT_SETTINGS: UserSettings = {
   theme_mode: 'system',
@@ -30,10 +32,11 @@ const DEFAULT_SETTINGS: UserSettings = {
   custom_kaomojis: [],
   ui_scale: 1,
   always_on_top: true,
-  close_on_typing_when_unfocused: true,
+  keep_open_after_picker_paste: true,
   start_at_login: null,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
+  show_clipsync_activity: true,
 }
 
 /**
@@ -120,6 +123,11 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
 
   const { history, isLoading, clearHistory, deleteItem, togglePin, pasteItem } =
     useClipboardHistory()
+  const clipsync = useClipsyncFeed(settings.show_clipsync_activity)
+  const sendToDevices = useCallback(
+    (id: string) => invoke<string>('send_item_to_devices', { id }),
+    []
+  )
 
   // Refs for focus management
   const tabBarRef = useRef<TabBarRef>(null)
@@ -164,6 +172,13 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         flushSync(() => {
           setActiveTab(tabName)
         })
+        // An open popup switched to the clipboard tab by the shortcut gets no window-shown
+        // event, so the list would not get keyboard focus and Enter would do nothing
+        // (Win11Clip B28). ClipboardTab focuses its first item on this event.
+        if (tabName === 'clipboard') {
+          // After the effects of the new tab have run, so its listener exists.
+          setTimeout(() => globalThis.dispatchEvent(new Event(FOCUS_FIRST_ITEM_EVENT)), 0)
+        }
         invoke('notify_tab_applied').catch((err) => {
           console.error('Failed to confirm tab applied:', err)
         })
@@ -274,11 +289,20 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
             onPaste={pasteItem}
             settings={settings}
             tabBarRef={tabBarRef}
+            clipsync={clipsync.view}
+            dismissPending={clipsync.dismiss}
+            sendToDevices={sendToDevices}
           />
         )
 
       case 'emoji':
-        return <EmojiPicker isDark={isDark} opacity={secondaryOpacity} />
+        return (
+          <EmojiPicker
+            isDark={isDark}
+            opacity={secondaryOpacity}
+            keepOpen={settings.keep_open_after_picker_paste}
+          />
+        )
 
       // case 'gifs':
       //   return <GifPicker isDark={isDark} opacity={secondaryOpacity} />
@@ -289,11 +313,18 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
             isDark={isDark}
             opacity={secondaryOpacity}
             customKaomojis={settings.custom_kaomojis}
+            keepOpen={settings.keep_open_after_picker_paste}
           />
         )
 
       case 'symbols':
-        return <SymbolPicker isDark={isDark} opacity={secondaryOpacity} />
+        return (
+          <SymbolPicker
+            isDark={isDark}
+            opacity={secondaryOpacity}
+            keepOpen={settings.keep_open_after_picker_paste}
+          />
+        )
 
       default:
         return null

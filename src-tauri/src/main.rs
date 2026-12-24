@@ -15,6 +15,7 @@ use win11clip_lib::adaptive_dock;
 use win11clip_lib::app_id::{APP_ID, COMMAND_NAME, DATA_DIR_NAME, DISPLAY_NAME};
 use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
+use win11clip_lib::clipsync_feed::{self, Feed, Kind as FeedKind};
 use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
 use win11clip_lib::config_manager::{resolve_window_position, ConfigManager};
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
@@ -22,9 +23,11 @@ use win11clip_lib::focus_manager::x11_robust_activate;
 use win11clip_lib::focus_manager::{
     gnome_extension_force_pin, restore_focused_window, save_focused_window,
     wayland_activate_window_id, wayland_clear_saved_window_id, wayland_get_clipboard_window_id,
-    wayland_get_saved_window_id, wayland_save_focused_window_id, wayland_set_keep_above,
+    wayland_get_saved_window_id, wayland_popup_has_focus, wayland_save_focused_window_id,
+    wayland_set_keep_above,
 };
 use win11clip_lib::input_simulator::simulate_paste_keystroke;
+use win11clip_lib::keep_open;
 use win11clip_lib::permission_checker;
 use win11clip_lib::rendering_env;
 use win11clip_lib::session::is_wayland;
@@ -116,9 +119,67 @@ pub struct AppState {
     /// the virtual device still allows two commands to swap clipboard content
     /// before either chord is emitted.
     paste_gate: tokio::sync::Mutex<()>,
+    /// What clipsync's status feed says (clipsync_feed.rs).
+    clipsync_feed: Arc<Mutex<Feed>>,
 }
 
+/// The "Show clipsync activity" setting, kept here so the feed thread need not read the file.
+static CLIPSYNC_FEED_ON: AtomicBool = AtomicBool::new(true);
+
 // --- Commands ---
+
+/// What clipsync's feed shows now: devices and incoming-image placeholders.
+#[tauri::command]
+fn get_clipsync_view(state: State<'_, AppState>) -> clipsync_feed::View {
+    state.clipsync_feed.lock().view()
+}
+
+/// Closes an incoming-image placeholder (or its failure).
+#[tauri::command]
+fn dismiss_clipsync_pending(app: AppHandle, state: State<'_, AppState>, id: u64) {
+    let mut feed = state.clipsync_feed.lock();
+    if feed.dismiss(id) {
+        let _ = app.emit("clipsync-feed", feed.view());
+    }
+}
+
+/// "Send to devices": puts the item on the clipboard and asks clipsync to send it.
+/// Returns clipsync's answer, such as `sent`.
+#[tauri::command]
+async fn send_item_to_devices(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
+    let _paste_guard = state.paste_gate.lock().await;
+    let socket = clipsync_feed::socket_path().ok_or("clipsync is not running")?;
+    let item = state
+        .clipboard_manager
+        .lock()
+        .get_item(&id)
+        .cloned()
+        .ok_or("that item is no longer in the history")?;
+    let pending = match &item.content {
+        ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
+        ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
+        ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
+    };
+    let manager = state.clipboard_manager.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        clipsync_notify::send_again_now(&socket, pending, || {
+            let mut manager = manager.lock();
+            manager
+                .prepare_item_for_paste(&item)
+                .map_err(|e| e.to_string())?;
+            let _ = app.emit("history-sync", &manager.get_history());
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    println!("[clipsync] send to devices: {result:?}");
+    result
+}
 
 #[tauri::command]
 fn get_history(state: State<AppState>) -> Vec<ClipboardItem> {
@@ -217,6 +278,7 @@ fn set_user_settings(
     // older copy of the settings must not overwrite it.
     new_settings.start_at_login = manager.load().start_at_login;
     manager.save(&new_settings)?;
+    CLIPSYNC_FEED_ON.store(new_settings.show_clipsync_activity, Ordering::SeqCst);
 
     // Update clipboard manager's max history size if it changed
     {
@@ -356,10 +418,18 @@ async fn paste_text(
     state: State<'_, AppState>,
     text: String,
     item_type: Option<String>,
-    _hide_window: Option<bool>, // Ignored: we always do single-shot paste-and-close now
+    // The pickers send `false`: keep the popup open (see keep_open.rs). History pastes and
+    // older callers send nothing and close the popup as always.
+    hide_window: Option<bool>,
     shift_held: Option<bool>,
 ) -> Result<(), String> {
     let _paste_guard = state.paste_gate.lock().await;
+    let shift = shift_held.unwrap_or(false);
+    let keep_open = hide_window == Some(false)
+        && is_wayland()
+        && UserSettingsManager::new()
+            .load()
+            .keep_open_after_picker_paste;
 
     // Record emoji usage.
     if let Some(t) = item_type.as_deref() {
@@ -375,7 +445,23 @@ async fn paste_text(
         manager.set_text_robust(&text)
     })?;
 
-    PasteHelper::execute_paste_pipeline(&app, shift_held.unwrap_or(false)).await?;
+    if keep_open {
+        let outcome = tauri::async_runtime::spawn_blocking(move || {
+            keep_open::paste(
+                &mut keep_open::SystemDesk,
+                &KEEP_OPEN_PASTE_IN_PROGRESS,
+                shift,
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        eprintln!("[KeepOpen] {:?}", outcome);
+        if !matches!(outcome, keep_open::Outcome::NotPossible(_)) {
+            return Ok(());
+        }
+    }
+
+    PasteHelper::execute_paste_pipeline(&app, shift).await?;
 
     Ok(())
 }
@@ -636,14 +722,14 @@ impl WindowController {
 
             if let Some(window) = app.get_webview_window("main") {
                 if !window.is_visible().unwrap_or(false) {
-                    // Save the target window (same as before; skipped for the IPC path
-                    // while the guard is held).
-                    if !IPC_TAB_SWITCH_IN_PROGRESS.load(Ordering::SeqCst) {
-                        if is_wayland() {
-                            wayland_save_focused_window_id();
-                        } else {
-                            save_focused_window();
-                        }
+                    // Save the target window: the popup is not shown yet, so focus is still
+                    // on the app the shortcut was pressed in (Win11Clip B24: this used to be
+                    // skipped on this path, the shortcut's, while the IPC guard was held).
+                    // The popup is still hidden, so it is never the one saved.
+                    if is_wayland() {
+                        wayland_save_focused_window_id();
+                    } else {
+                        save_focused_window();
                     }
 
                     // Immediate cleanup of outdated items before showing
@@ -995,7 +1081,64 @@ fn handle_window_moved_for_wayland(
 
 // --- Background Listeners ---
 
-fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<ClipboardManager>>) {
+/// Follows clipsync's status feed and tells the windows when it changes (clipsync_feed.rs).
+/// Late credits (a device named after its item was added) are stored with the items.
+fn start_clipsync_feed(
+    app: AppHandle,
+    feed: Arc<Mutex<Feed>>,
+    clipboard_manager: Arc<Mutex<ClipboardManager>>,
+) {
+    std::thread::spawn(move || {
+        clipsync_feed::follow(
+            clipsync_feed::socket_path,
+            || CLIPSYNC_FEED_ON.load(Ordering::SeqCst),
+            &feed,
+            |mut view| {
+                let credits = std::mem::take(&mut view.credits);
+                if !credits.is_empty() {
+                    let mut manager = clipboard_manager.lock();
+                    let mut changed = false;
+                    for (id, source) in credits {
+                        println!("[clipsync] item came from {} (late)", source.device_id);
+                        changed |= manager.set_source(&id, source);
+                    }
+                    if changed {
+                        let _ = app.emit("history-sync", &manager.get_history());
+                    }
+                }
+                let _ = app.emit("clipsync-feed", view);
+            },
+            || false,
+        )
+    });
+}
+
+/// The device a new clipboard item of `kind` came from, if clipsync just delivered one.
+fn claim_source(
+    app: &AppHandle,
+    feed: &Mutex<Feed>,
+    kind: FeedKind,
+) -> Option<clipsync_feed::ItemSource> {
+    let mut feed = feed.lock();
+    let shown_before = feed.view().pending.len();
+    let source = feed.claim(kind, std::time::Instant::now());
+    if let Some(source) = &source {
+        println!(
+            "[clipsync] new {kind:?} item came from {}",
+            source.device_id
+        );
+    }
+    if feed.view().pending.len() != shown_before {
+        let _ = app.emit("clipsync-feed", feed.view());
+    }
+    source
+}
+
+fn start_clipboard_watcher(
+    app: AppHandle,
+    clipboard_manager: Arc<Mutex<ClipboardManager>>,
+    feed: Arc<Mutex<Feed>>,
+) {
     std::thread::spawn(move || {
         let mut last_text_hash: Option<u64> = None;
         let mut last_image_hash: Option<u64> = None;
@@ -1030,8 +1173,17 @@ fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<Clipboar
 
                         // Try to get HTML content for rich text support
                         let html = manager.get_current_html();
+                        let source = claim_source(&app, &feed, FeedKind::Text);
+                        let credited = source.as_ref().map(|s| s.device_id.clone());
+                        manager.set_next_source(source);
 
                         if let Some(item) = manager.add_text(text, html) {
+                            feed.lock().note_item(
+                                &item.id,
+                                FeedKind::Text,
+                                credited.as_deref(),
+                                std::time::Instant::now(),
+                            );
                             let _ = app.emit("clipboard-changed", &item);
                         }
                     }
@@ -1043,7 +1195,16 @@ fn start_clipboard_watcher(app: AppHandle, clipboard_manager: Arc<Mutex<Clipboar
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
+                    let source = claim_source(&app, &feed, FeedKind::Image);
+                    let credited = source.as_ref().map(|s| s.device_id.clone());
+                    manager.set_next_source(source);
                     if let Some(item) = manager.add_image(image_data, hash) {
+                        feed.lock().note_item(
+                            &item.id,
+                            FeedKind::Image,
+                            credited.as_deref(),
+                            std::time::Instant::now(),
+                        );
                         let _ = app.emit("clipboard-changed", &item);
                     }
                 }
@@ -1152,6 +1313,9 @@ fn main() {
 
     let config_manager = Arc::new(Mutex::new(ConfigManager::new(base_dir)));
 
+    CLIPSYNC_FEED_ON.store(user_settings.show_clipsync_activity, Ordering::SeqCst);
+    let clipsync_feed = Arc::new(Mutex::new(Feed::default()));
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         // Global shortcut plugin for cross-platform hotkeys
@@ -1202,6 +1366,7 @@ fn main() {
             config_manager: config_manager.clone(),
             is_mouse_inside: is_mouse_inside.clone(),
             paste_gate: tokio::sync::Mutex::new(()),
+            clipsync_feed: clipsync_feed.clone(),
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
@@ -1368,11 +1533,6 @@ fn main() {
                         return;
                     }
 
-                    let state = w_clone.state::<AppState>();
-                    if state.is_mouse_inside.load(Ordering::Relaxed) {
-                        return;
-                    }
-
                     // Don't hide if settings window is visible (for live preview)
                     if let Some(settings_window) =
                         app_handle_for_event.get_webview_window("settings")
@@ -1380,6 +1540,35 @@ fn main() {
                         if settings_window.is_visible().unwrap_or(false) {
                             return;
                         }
+                    }
+
+                    // The page thinks the pointer is over the popup (a click inside, a drag).
+                    // WebKit does not always send it a mouseleave, so on Wayland the shell is
+                    // asked shortly after where focus went: to another window means a click
+                    // elsewhere, so hide (Win11Clip B30: the popup used to stay open). During a
+                    // drag the shell keeps the popup as its focus window, so it stays.
+                    let state = w_clone.state::<AppState>();
+                    if state.is_mouse_inside.load(Ordering::Relaxed) {
+                        if is_wayland() {
+                            let window = w_clone.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_millis(40));
+                                if IPC_TAB_SWITCH_IN_PROGRESS.load(Ordering::SeqCst)
+                                    || KEEP_OPEN_PASTE_IN_PROGRESS.load(Ordering::SeqCst)
+                                    || window.is_focused().unwrap_or(true)
+                                {
+                                    return;
+                                }
+                                if wayland_popup_has_focus() == Some(false) {
+                                    if let Some(state) = window.try_state::<AppState>() {
+                                        state.config_manager.lock().sync_to_disk();
+                                        state.is_mouse_inside.store(false, Ordering::Relaxed);
+                                    }
+                                    let _ = window.hide();
+                                }
+                            });
+                        }
+                        return;
                     }
 
                     if is_wayland() {
@@ -1396,7 +1585,16 @@ fn main() {
                 _ => {}
             });
 
-            start_clipboard_watcher(app_handle.clone(), clipboard_manager.clone());
+            start_clipboard_watcher(
+                app_handle.clone(),
+                clipboard_manager.clone(),
+                clipsync_feed.clone(),
+            );
+            start_clipsync_feed(
+                app_handle.clone(),
+                clipsync_feed.clone(),
+                clipboard_manager.clone(),
+            );
 
             // Start theme change listener (D-Bus event-based, more efficient than polling)
             {
@@ -1462,6 +1660,9 @@ fn main() {
             toggle_pin,
             paste_item,
             paste_text,
+            get_clipsync_view,
+            dismiss_clipsync_pending,
+            send_item_to_devices,
             get_recent_emojis,
             paste_gif_from_url,
             finish_paste,

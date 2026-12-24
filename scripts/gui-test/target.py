@@ -1,0 +1,68 @@
+"""A window to paste into: gtk4 or gtk3 text view, or a terminal (vte). Writes its content out."""
+
+import sys
+
+kind, title, out = sys.argv[1:4]
+
+import gi
+
+if kind == "gtk4":
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import GLib, Gtk
+
+    view = Gtk.TextView()
+    window = Gtk.Window(title=title, default_width=420, default_height=300, child=view)
+
+    def pasted_image(*_):
+        clipboard = view.get_clipboard()
+        if clipboard.get_formats().contain_mime_type("image/png"):
+            def done(source, result):
+                texture = source.read_texture_finish(result)
+                with open(out, "w") as f:
+                    f.write(f"image {texture.get_width()}x{texture.get_height()}")
+            clipboard.read_texture_async(None, done)
+
+    view.connect("paste-clipboard", pasted_image)
+    loop = GLib.MainLoop()
+    window.connect("close-request", lambda *_: loop.quit())
+    window.present()
+else:
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+
+    window = Gtk.Window(title=title, default_width=420, default_height=300)
+    window.connect("destroy", Gtk.main_quit)
+    if kind == "vte":
+        gi.require_version("Vte", "2.91")
+        from gi.repository import GLib, Vte
+
+        view = Vte.Terminal()
+        view.spawn_async(
+            Vte.PtyFlags.DEFAULT, None, ["/bin/sh", "-c", f"stty -echo -icanon; exec cat > '{out}'"], [],
+            GLib.SpawnFlags.DEFAULT, None, None, -1, None, None,
+        )
+
+        # Like gnome-terminal: Ctrl+Shift+V pastes, Ctrl+V goes to the program.
+        def key(_w, event):
+            mods = event.state & Gtk.accelerator_get_default_mod_mask()
+            if event.hardware_keycode == 55 and int(mods) == 5:
+                view.paste_clipboard()
+                return True
+            return False
+
+        view.connect("key-press-event", key)
+    else:
+        view = Gtk.TextView()
+    window.add(view)
+    window.show_all()
+
+if kind != "vte":
+    buffer = view.get_buffer()
+
+    def changed(*_):
+        with open(out, "w") as f:
+            f.write(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False))
+
+    buffer.connect("changed", changed)
+
+loop.run() if kind == "gtk4" else Gtk.main()

@@ -36,6 +36,37 @@ export interface ClipboardItem {
   timestamp: string
   pinned: boolean
   preview: string
+  /** The device it came from, when clipsync said so. */
+  source?: ItemSource
+}
+
+/** A device in clipsync's group (clipsync_feed.rs). */
+export interface ItemSource {
+  device_id: string
+  name: string
+  kind: string
+  /** clipsync's identity colour, 0 to 5. */
+  color?: number | null
+}
+
+export interface ClipsyncPending {
+  id: number
+  source: ItemSource
+  kind: 'image' | 'text' | 'unknown'
+  mime: string | null
+  /** Encrypted size clipsync reported. */
+  bytes: number
+  state: 'arriving' | 'failed'
+}
+
+/** What clipsync's status feed shows; `available` false when clipsync is not running. */
+export interface ClipsyncView {
+  available: boolean
+  connected: boolean
+  paused: boolean
+  you: string | null
+  devices: { id: string; name: string; kind: string; color: number | null; online: boolean }[]
+  pending: ClipsyncPending[]
 }
 
 /** Active tab in the UI */
@@ -78,14 +109,16 @@ export interface UserSettings {
   ui_scale: number
   /** Keep the clipboard window floating above other windows while open. */
   always_on_top: boolean
-  /** Hide the window when the user types in another app while it is visible. */
-  close_on_typing_when_unfocused: boolean
+  /** Pasting from the emoji, symbol or kaomoji picker keeps the popup open (Wayland). */
+  keep_open_after_picker_paste: boolean
   /** The remembered "Start at login" choice; null until the user chooses (counts as on). */
   start_at_login: boolean | null
   /** Run `clipsync ignore-next` before each paste, so pastes are not synced. */
   tell_clipsync_about_pastes: boolean
   /** Path of the clipsync command; empty means find `clipsync` on PATH. */
   clipsync_command: string
+  /** Follow clipsync's status feed: incoming-image placeholders, source device, "Send". */
+  show_clipsync_activity: boolean
 }
 
 /** Helper type for boolean settings keys */

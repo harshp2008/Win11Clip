@@ -94,6 +94,10 @@ pub struct ClipboardItem {
     pub pinned: bool,
     /// Preview text (for display)
     pub preview: String,
+    /// The device it came from, when clipsync said so (see clipsync_feed.rs). Absent in older
+    /// history files and for local copies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::clipsync_feed::ItemSource>,
 }
 
 impl ClipboardItem {
@@ -145,6 +149,7 @@ impl ClipboardItem {
             timestamp: Utc::now(),
             pinned: false,
             preview,
+            source: None,
         }
     }
 
@@ -175,6 +180,8 @@ pub struct ClipboardManager {
     persistence_path: PathBuf,
     /// Maximum number of history items to keep
     max_history_size: usize,
+    /// See [`ClipboardManager::set_next_source`].
+    next_source: Option<crate::clipsync_feed::ItemSource>,
 }
 
 impl ClipboardManager {
@@ -196,6 +203,7 @@ impl ClipboardManager {
             last_added_text_hash: None,
             persistence_path,
             max_history_size: max_size,
+            next_source: None,
         };
         manager.load_history();
         manager
@@ -333,8 +341,15 @@ impl ClipboardManager {
 
     // --- Adding Items ---
 
+    /// The device the next added item comes from (clipsync said so), or `None` for a local
+    /// copy. Used up by the next `add_text` or `add_image`, whether it adds an item or not.
+    pub fn set_next_source(&mut self, source: Option<crate::clipsync_feed::ItemSource>) {
+        self.next_source = source;
+    }
+
     /// Add text content to history, with optional HTML for rich text
     pub fn add_text(&mut self, text: String, html: Option<String>) -> Option<ClipboardItem> {
+        let source = self.next_source.take();
         if self.should_skip_text(&text) {
             return None;
         }
@@ -358,12 +373,13 @@ impl ClipboardManager {
         self.remove_duplicate_text_from_history(&text);
 
         // Create new item - use RichText if HTML is available, otherwise plain Text
-        let item = match html {
+        let mut item = match html {
             Some(html_content) if !html_content.trim().is_empty() => {
                 ClipboardItem::new_rich_text(text, html_content)
             }
             _ => ClipboardItem::new_text(text),
         };
+        item.source = source;
         self.insert_item(item.clone());
 
         self.last_added_text_hash = Some(text_hash);
@@ -372,18 +388,20 @@ impl ClipboardManager {
     }
 
     pub fn add_image(&mut self, image_data: ImageData<'_>, hash: u64) -> Option<ClipboardItem> {
+        let source = self.next_source.take();
         if self.should_skip_image(hash) {
             return None;
         }
 
         let base64_image = self.convert_image_to_base64(&image_data)?;
 
-        let item = ClipboardItem::new_image(
+        let mut item = ClipboardItem::new_image(
             base64_image,
             image_data.width as u32,
             image_data.height as u32,
             hash,
         );
+        item.source = source;
 
         self.insert_item(item.clone());
         Some(item)
@@ -512,6 +530,19 @@ impl ClipboardManager {
 
     pub fn get_history(&self) -> Vec<ClipboardItem> {
         self.history.clone()
+    }
+
+    /// Records which device an item came from (clipsync said so after the item was added).
+    /// False when the item is gone or already has a source.
+    pub fn set_source(&mut self, id: &str, source: crate::clipsync_feed::ItemSource) -> bool {
+        match self.history.iter_mut().find(|item| item.id == id) {
+            Some(item) if item.source.is_none() => {
+                item.source = Some(source);
+                self.save_history();
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn get_item(&self, id: &str) -> Option<&ClipboardItem> {

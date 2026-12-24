@@ -12,3 +12,4 @@ Icon={{icon}}
 Terminal=false
 StartupWMClass=io.github.harshp2008.win11clip
 StartupNotify=true
+SingleMainWindow=true

@@ -1,12 +1,13 @@
-import { useCallback, forwardRef, useRef } from 'react'
+import { useCallback, forwardRef, useRef, useState } from 'react'
 import { clsx } from 'clsx'
-import { Pin, X, Image as ImageIcon, Type } from 'lucide-react'
+import { MoreHorizontal, Image as ImageIcon, Type } from 'lucide-react'
 import type { ClipboardItem } from '../../types/clipboard'
 import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../../utils/themeUtils'
 import { useSmartActions } from '../../hooks/useSmartActions'
 import { HistorySmartActions } from '../HistorySmartActions'
 import { TextContent, ImageContent, Timestamp } from './_HistoryItemContent'
 import { getIconSize, getIconContainerClasses } from './_HistoryItemUtils'
+import { ItemMenu, type ItemMenuAction } from './_ItemMenu'
 
 interface HistoryItemProps {
   item: ClipboardItem
@@ -22,7 +23,11 @@ interface HistoryItemProps {
   // Feature flags passed from parent
   enableSmartActions: boolean
   enableUiPolish: boolean
+  /** "Send to devices" through clipsync; absent while clipsync is not running. */
+  onSendToDevices?: (id: string) => Promise<string>
 }
+
+type SendState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' | 'error'; message: string }
 
 export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function HistoryItem(
   {
@@ -38,9 +43,13 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     isCompact = false,
     enableSmartActions,
     enableUiPolish,
+    onSendToDevices,
   },
   ref
 ) {
+  const [send, setSend] = useState<SendState>({ kind: 'idle' })
+  // Where the "..." menu is open (window coordinates), or null.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const internalRef = useRef<HTMLDivElement | null>(null)
 
   // Normalize forwarded ref and keep a local ref so we can safely call focus()
@@ -73,44 +82,65 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     enableSmartActions
   )
 
-  // Handle paste on click
+  // Send to devices; clipsync's answer shows under the item for a moment
+  const sendToDevices = useCallback(() => {
+    if (!onSendToDevices || send.kind === 'busy') return
+    setSend({ kind: 'busy' })
+    onSendToDevices(item.id)
+      .then((message) => setSend({ kind: 'done', message }))
+      .catch((err) => setSend({ kind: 'error', message: String(err) }))
+      .finally(() => {
+        window.setTimeout(() => setSend({ kind: 'idle' }), 2500)
+      })
+  }, [item.id, onSendToDevices, send.kind])
+
+  // Click pastes; Shift+click pastes into a terminal; Ctrl+click sends to devices while
+  // clipsync runs (without clipsync, Ctrl+click pastes as before).
   const handleClick = useCallback(
     (e: React.MouseEvent | React.KeyboardEvent) => {
+      if (e.ctrlKey && onSendToDevices) {
+        sendToDevices()
+        return
+      }
       onPaste(item.id, isText ? e.shiftKey : false)
     },
-    [item.id, isText, onPaste]
+    [item.id, isText, onPaste, onSendToDevices, sendToDevices]
   )
 
-  // Handle delete with stopPropagation
-  const handleDelete = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      onDelete(item.id)
+  // The "..." menu: Pin, Send to devices (while clipsync runs), Delete.
+  const menuActions: ItemMenuAction[] = [
+    {
+      key: 'pin',
+      label: item.pinned ? 'Unpin' : 'Pin',
+      run: () => onTogglePin(item.id),
     },
-    [item.id, onDelete]
-  )
+    ...(onSendToDevices
+      ? [{ key: 'send' as const, label: 'Send to devices', hint: 'Ctrl+click', run: sendToDevices }]
+      : []),
+    { key: 'delete', label: 'Delete', danger: true, run: () => onDelete(item.id) },
+  ]
 
-  // Handle pin toggle with stopPropagation
-  const handleTogglePin = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      onTogglePin(item.id)
-      // Keep focus on the item after toggling pin (clicking the button would steal focus)
-      const raf = window.requestAnimationFrame(() => internalRef.current?.focus())
-      // Best-effort: cancel the RAF if component unmounts synchronously.
-      return () => window.cancelAnimationFrame(raf)
-    },
-    [item.id, onTogglePin]
-  )
+  const openMenuAtButton = useCallback((button: HTMLElement) => {
+    const r = button.getBoundingClientRect()
+    setMenuAt({ x: r.right - 200, y: r.bottom + 2 })
+  }, [])
+
+  const closeMenu = useCallback((refocusItem: boolean) => {
+    setMenuAt(null)
+    if (refocusItem) {
+      window.requestAnimationFrame(() => internalRef.current?.focus())
+    }
+  }, [])
 
   // Prevent buttons from taking focus on pointer down (covers mouse/touch/pen)
   const handlePointerDownPreventDefault = useCallback((e: React.PointerEvent) => {
     e.preventDefault()
   }, [])
 
-  // Prevent default context menu
+  // Right-click opens the same menu at the pointer
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
+    setMenuAt({ x: e.clientX, y: e.clientY })
   }, [])
 
   // Apply an explicit visible ring for pinned+focused items so the ring shows
@@ -147,7 +177,14 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       role="button"
       tabIndex={isFocused ? 0 : -1}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'Enter' && e.ctrlKey && onSendToDevices) {
+          // Ctrl+Enter sends the selected item
+          e.preventDefault()
+          sendToDevices()
+        } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+          e.preventDefault()
+          openMenuAtButton(e.currentTarget as HTMLElement)
+        } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           handleClick(e)
         }
@@ -190,67 +227,83 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
         <div className="flex-1 min-w-0">
           <TextContent item={item} isDark={isDark} effectiveCompact={effectiveCompact} />
           <ImageContent item={item} isDark={isDark} effectiveCompact={effectiveCompact} />
-          <Timestamp show={!effectiveCompact} isDark={isDark} timestamp={item.timestamp} />
-        </div>
-
-        {/* Action buttons - visible on hover */}
-        <div
-          className={clsx(
-            'flex items-center gap-1 opacity-0 group-hover:opacity-100',
-            'transition-opacity duration-150'
-          )}
-        >
-          {/* Smart Actions Buttons */}
-          <HistorySmartActions
-            linkAction={linkAction}
-            emailAction={emailAction}
+          <Timestamp
+            show={!effectiveCompact}
             isDark={isDark}
-            onActionClick={handleSmartAction}
+            timestamp={item.timestamp}
+            source={item.source}
           />
-
-          {/* Pin button */}
-          <button
-            onPointerDown={handlePointerDownPreventDefault}
-            onClick={handleTogglePin}
-            className={clsx(
-              'p-1.5 rounded-md transition-colors',
-              isDark ? 'hover:bg-win11-bg-tertiary' : 'hover:bg-win11Light-bg-tertiary',
-              item.pinned
-                ? 'text-win11-bg-accent'
-                : isDark
-                  ? 'text-win11-text-tertiary'
-                  : 'text-win11Light-text-secondary'
-            )}
-            title={item.pinned ? 'Unpin' : 'Pin'}
-            tabIndex={-1}
-          >
-            <Pin className="w-4 h-4" fill={item.pinned ? 'currentColor' : 'none'} />
-          </button>
-
-          {/* Delete button */}
-          <button
-            onPointerDown={handlePointerDownPreventDefault}
-            onClick={handleDelete}
-            className={clsx(
-              'p-1.5 rounded-md transition-colors',
-              isDark
-                ? 'text-win11-text-tertiary hover:bg-win11-bg-tertiary'
-                : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary',
-              'hover:text-win11-error'
-            )}
-            title="Delete"
-            tabIndex={-1}
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {send.kind !== 'idle' ? (
+            <span
+              className={clsx(
+                'text-xs mt-1 block',
+                send.kind === 'error'
+                  ? 'text-win11-error'
+                  : isDark
+                    ? 'text-win11-text-secondary'
+                    : 'text-win11Light-text-secondary'
+              )}
+              role="status"
+            >
+              {send.kind === 'busy'
+                ? 'Sending to devices…'
+                : send.kind === 'done'
+                  ? `clipsync: ${send.message}`
+                  : send.message}
+            </span>
+          ) : null}
         </div>
       </div>
+
+      {/* Hover controls: laid over the item's top right corner, so the text keeps its full
+          width (they used to sit in a column of their own that every row reserved). */}
+      <div
+        className={clsx(
+          'absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md',
+          'opacity-0 group-hover:opacity-100',
+          menuAt && 'opacity-100',
+          'transition-opacity duration-150'
+        )}
+        style={getCardBackgroundStyle(isDark, Math.max(secondaryOpacity, 0.9))}
+      >
+        {/* Smart Actions Buttons */}
+        <HistorySmartActions
+          linkAction={linkAction}
+          emailAction={emailAction}
+          isDark={isDark}
+          onActionClick={handleSmartAction}
+        />
+
+        <button
+          onPointerDown={handlePointerDownPreventDefault}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (menuAt) closeMenu(false)
+            else openMenuAtButton(e.currentTarget)
+          }}
+          className={clsx(
+            'p-1.5 rounded-md transition-colors',
+            isDark
+              ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
+              : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
+          )}
+          title="More"
+          aria-label="More actions"
+          aria-haspopup="menu"
+          aria-expanded={menuAt !== null}
+          data-testid="item-more"
+          tabIndex={-1}
+        >
+          <MoreHorizontal className="w-4 h-4" />
+        </button>
+      </div>
+
+      {menuAt && <ItemMenu at={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />}
 
       {/* Pinned badge */}
       {item.pinned && (
         <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-win11-bg-accent" />
       )}
-
     </div>
   )
 })

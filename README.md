@@ -28,7 +28,8 @@ Most Linux clipboard managers either fall back to centering on screen, break ent
 | **🎯 Native Cursor Snapping** | Spawns precisely adjacent to your active mouse cursor across multiple monitors instead of defaulting to screen center. |
 | **🛡️ Focus Stealing Bypass** | Communicates with GNOME Shell over D-Bus to prevent Mutter focus toasts ("Window is ready") and capture keyboard focus instantly. |
 | **📌 Pinned Items** | Keep critical code snippets, tokens, and templates pinned permanently at the top. |
-| **🤩 Searchable Emoji Picker** | Full emoji keyboard with direct paste integration. |
+| **🤩 Searchable Emoji Picker** | Full emoji keyboard with direct paste integration. On Wayland the emoji, symbol and kaomoji pickers stay open after a paste, so you can place several in a row (Settings: "Keep the picker open"). |
+| **🔁 Works with clipsync** | Optional. With [clipsync](#-clipsync-optional) running, pastes from history are not synced as new copies, an image arriving from another device holds its place in the list, each item shows the device it came from, and any item can be sent to your devices again. |
 | **📦 Modern WebKitGTK 4.1** | Native support for Ubuntu 24.04+ (Noble Numbat), modern Fedora, and rolling distributions without legacy WebKitGTK 4.0 breakage. |
 | **🔒 Local & Private** | Zero network analytics. All clipboard history remains stored locally on your machine. |
 
@@ -93,8 +94,10 @@ Win11Clip registers custom global shortcuts directly with your desktop environme
 | :--- | :--- | :--- |
 | <kbd>Super</kbd> + <kbd>V</kbd> | **Clipboard history** | Opens the clipboard history flyout at the mouse pointer. |
 | <kbd>Super</kbd> + <kbd>.</kbd> | **Emoji Picker** | Opens the searchable emoji picker flyout at the mouse pointer. |
-| <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window. |
-| <kbd>Esc</kbd> | **Close** | Closes the flyout immediately. |
+| <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window (<kbd>↑</kbd>/<kbd>↓</kbd> select an item). |
+| <kbd>Shift</kbd> + click or <kbd>Shift</kbd> + <kbd>Enter</kbd> | **Paste in terminal** | Pastes with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, which terminals expect. |
+| "…" on an item, or right-click | **Item menu** | Pin or unpin, Send to devices (with clipsync), Delete. The "…" shows while the pointer is over the item, laid over its corner, so the text keeps its width. |
+| <kbd>Esc</kbd> | **Close** | Closes the item menu, or the flyout. |
 
 ### Safe Shortcut Conflict Resolution
 On GNOME, `<Super>v` is bound by default to `focus-active-notification` (Message Tray). Win11Clip detects this conflict and **safely reassigns** the collision without destroying any other user shortcuts.
@@ -210,6 +213,20 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 
 ---
 
+## 🔁 clipsync (optional)
+
+[clipsync](https://github.com/harshp2008/clipsync-lab) syncs the clipboard between your devices. Win11Clip works without it; when it runs on the same computer, Win11Clip:
+
+- runs `clipsync ignore-next` before each paste from history, so the paste is not sent out as a new copy (Settings: "Tell clipsync not to sync pastes");
+- reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
+  - **an image arriving** from another device holds its place at the top of the list and turns into "Image did not arrive" after a timeout;
+  - **"from Pixel"** with the device's colour under items that came from another device;
+  - **Send to devices** sends an item to your devices again: <kbd>Ctrl</kbd>+click it, or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu.
+
+When clipsync is not running none of this shows. Details, limits and what clipsync must provide: [docs/clipsync.md](docs/clipsync.md).
+
+---
+
 ## 🛠️ Development
 
 Requirements: Rust toolchain, Node.js, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, and `libxdo-dev`.
@@ -226,6 +243,14 @@ source ~/.cargo/env
 # 3. Launch live development environment
 make dev
 ```
+
+Tests (none of them touch your clipboard, history, settings or desktop):
+
+- `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (17 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
+
+To try a build in place of the installed package, with a one-line revert: [docs/install-test-build.md](docs/install-test-build.md). All documentation: [docs/README.md](docs/README.md).
 
 ---
 

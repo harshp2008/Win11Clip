@@ -4,8 +4,10 @@
  */
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { loadEmojis, getCategories, type Emoji } from '../services/emojiService'
 import { searchEmojis, preloadSearchIndex } from '../services/emojiSearch'
+import { isShiftHeld } from '../utils/shiftState'
 
 /** Recently used emoji from backend */
 interface RecentEmoji {
@@ -32,7 +34,9 @@ export function useEmojiPicker() {
     return () => clearTimeout(t)
   }, [])
 
-  // Load recent emojis from backend
+  // Load recent emojis from backend: on mount and each time the popup is shown again.
+  // Not after each paste: the popup stays open while picking, and a new "Recently used" row
+  // would move the grid under the pointer.
   useEffect(() => {
     async function loadRecent() {
       try {
@@ -49,6 +53,10 @@ export function useEmojiPicker() {
       }
     }
     loadRecent()
+    const unlisten = listen('window-shown', loadRecent)
+    return () => {
+      unlisten.then((u) => u())
+    }
   }, [allEmojis])
 
   // Filtered emojis based on search or category
@@ -71,19 +79,17 @@ export function useEmojiPicker() {
     return allEmojis
   }, [searchQuery, selectedCategory, allEmojis, recentEmojis])
 
-  // Paste an emoji while keeping the picker open for consecutive selections.
-  // hideWindow: false → the backend uses focus-swap (activate target app, type,
-  // re-activate clipboard) rather than hiding the window.
+  // Paste an emoji. With "keep the picker open" on, the backend hands focus to the target
+  // window, sends the paste and takes focus back, so several can be placed in a row.
+  // Shift pastes into a terminal.
   const pasteEmoji = useCallback(async (emoji: Emoji) => {
     try {
-      await invoke('paste_text', { text: emoji.char, itemType: 'emoji', hideWindow: false })
-      // Refresh recent emojis after paste
-      const recent: RecentEmoji[] = await invoke('get_recent_emojis')
-      const emojiMap = new Map(loadEmojis().map((e) => [e.char, e]))
-      const recentWithData = recent
-        .map((r) => emojiMap.get(r.char))
-        .filter((e): e is Emoji => e !== undefined)
-      setRecentEmojis(recentWithData)
+      await invoke('paste_text', {
+        text: emoji.char,
+        itemType: 'emoji',
+        hideWindow: false,
+        shiftHeld: isShiftHeld(),
+      })
     } catch (err) {
       console.error('Failed to paste emoji:', err)
     }

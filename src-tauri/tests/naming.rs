@@ -246,6 +246,12 @@ fn the_desktop_files_use_the_names() {
         Some(APP_ID)
     );
     assert!(desktop_value(&real, "Hidden").is_none());
+    // One window: launchers (spawn-at among them) raise it instead of starting a second copy
+    // and waiting for it to hand over to the running one (about 4 s instead of 2 s).
+    assert_eq!(
+        desktop_value(&real, "SingleMainWindow").as_deref(),
+        Some("true")
+    );
 
     let hidden = read("src-tauri/bundle/linux/win11clip-hidden.desktop");
     assert_eq!(
@@ -262,6 +268,10 @@ fn the_desktop_files_use_the_names() {
     assert_eq!(
         desktop_value(&appimage, "Name").as_deref(),
         Some(DISPLAY_NAME)
+    );
+    assert_eq!(
+        desktop_value(&appimage, "SingleMainWindow").as_deref(),
+        Some("true")
     );
     assert_eq!(
         desktop_value(&appimage, "StartupWMClass").as_deref(),

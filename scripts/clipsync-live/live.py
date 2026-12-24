@@ -1,0 +1,502 @@
+"""The checks behind run.sh: Win11Clip against a throwaway clipsync group, or a scripted feed.
+
+Every process gets an environment built from scratch (no WAYLAND_DISPLAY, no real D-Bus, no
+real XDG_RUNTIME_DIR); Win11Clip itself runs in bwrap with a minimal /dev (no /dev/uinput)
+and an empty /run/user/<uid>, so it cannot see your desktop, your clipsync or your bus.
+"""
+
+import base64
+import io
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+SANDBOX = Path(os.environ["W11C_SANDBOX"])
+BINARY = os.environ["W11C_BINARY"]
+LAB = os.environ["W11C_LAB"]
+OUT = Path(os.environ["W11C_OUT"])
+MODE = os.environ["W11C_MODE"]
+
+HOME = SANDBOX / "home"
+RUN = SANDBOX / "run"
+LOGS = SANDBOX / "logs"
+DATA = HOME / ".local/share/win11clip"
+CONFIG = HOME / ".config/win11clip"
+GROUP = "w11c-live-test"  # made up; never a real group
+PHONE_ID, LAPTOP_ID, RELAY_ID = "w11c-test-phone", "w11c-test-laptop", "w11c-test-relay"
+
+procs = []
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append({"check": name, "ok": bool(ok), "detail": str(detail)[:300]})
+    print(f"   {'PASS' if ok else 'FAIL'} {name}" + (f"  ({detail})" if detail and not ok else ""),
+          flush=True)
+    return ok
+
+
+def wait(predicate, timeout, step=0.1):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(step)
+    return predicate()
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+for folder in (HOME, LOGS, DATA, CONFIG, SANDBOX / "bin", SANDBOX / "state"):
+    folder.mkdir(parents=True, exist_ok=True)
+RUN.mkdir(mode=0o700, exist_ok=True)
+
+
+def base_env(**extra):
+    env = {
+        "PATH": f"{SANDBOX / 'bin'}:/usr/bin:/bin",
+        "HOME": str(HOME),
+        "XDG_CONFIG_HOME": str(HOME / ".config"),
+        "XDG_DATA_HOME": str(HOME / ".local/share"),
+        "XDG_CACHE_HOME": str(HOME / ".cache"),
+        "XDG_STATE_HOME": str(HOME / ".local/state"),
+        "XDG_RUNTIME_DIR": str(RUN),
+        "GSETTINGS_BACKEND": "memory",
+        "LANG": "C.UTF-8",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "NO_AT_BRIDGE": "1",
+    }
+    env.update({k: str(v) for k, v in extra.items()})
+    return env
+
+
+def spawn(name, argv, env):
+    log = open(LOGS / f"{name}.log", "w")
+    p = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    procs.append((name, p))
+    return p
+
+
+def stop(name):
+    for n, p in procs:
+        if n == name and p.poll() is None:
+            os.killpg(p.pid, signal.SIGTERM)
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+
+
+def log_text(name):
+    try:
+        return (LOGS / f"{name}.log").read_text(errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def xvfb():
+    r, w = os.pipe()
+    p = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1280x800x24",
+                          "-nolisten", "tcp"], pass_fds=[w], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    os.close(w)
+    number = os.read(r, 16).decode().strip()
+    os.close(r)
+    procs.append((f"xvfb{number}", p))
+    return f":{number}"
+
+
+def private_bus():
+    p = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         env=base_env(), start_new_session=True)
+    procs.append(("dbus", p))
+    return p.stdout.readline().decode().strip()
+
+
+def request(sock, line, timeout=3):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(timeout)
+        s.connect(str(sock))
+        s.sendall(line.encode() + b"\n")
+        data = b""
+        while not data.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+    code, _, message = data.decode().strip().partition(" ")
+    return int(code), message
+
+
+def xclip_set(display, data, target=None):
+    argv = ["xclip", "-selection", "clipboard", "-i"]
+    if target:
+        argv += ["-t", target]
+    subprocess.run(argv, input=data, env=base_env(DISPLAY=display), check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+
+def xclip_get(display):
+    r = subprocess.run(["xclip", "-selection", "clipboard", "-o"], env=base_env(DISPLAY=display),
+                       capture_output=True, timeout=5)
+    return r.stdout.decode(errors="replace") if r.returncode == 0 else None
+
+
+def history():
+    try:
+        return json.loads((DATA / "history.json").read_text())
+    except (FileNotFoundError, ValueError):
+        return []
+
+
+def find_text(text):
+    return next((i for i in history() if i["content"].get("data") == text), None)
+
+
+def test_png(width=120, height=80):
+    from PIL import Image  # noqa: PLC0415 - only needed here
+
+    image = Image.new("RGB", (width, height))
+    image.putdata([(x * 2 % 256, y * 3 % 256, 128) for y in range(height) for x in range(width)])
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def start_app(name, display, bus, control_socket, *args):
+    uid = os.getuid()
+    argv = ["bwrap", "--bind", "/", "/", "--dev", "/dev", "--tmpfs", "/dev/shm",
+            "--proc", "/proc", "--tmpfs", f"/run/user/{uid}", "--die-with-parent",
+            "--unshare-pid", "--", BINARY, *args]
+    return spawn(name, argv, base_env(
+        DISPLAY=display, GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
+        DBUS_SESSION_BUS_ADDRESS=bus, CLIPSYNC_CONTROL_SOCKET=control_socket,
+        WEBKIT_DISABLE_COMPOSITING_MODE="1", LIBGL_ALWAYS_SOFTWARE="1", RUST_BACKTRACE="1"))
+
+
+def seed_app(history_items=None):
+    settings = {"theme_mode": "dark", "dark_background_opacity": 0.9,
+                "light_background_opacity": 0.9}
+    (CONFIG / "user_settings.json").write_text(json.dumps(settings))
+    (CONFIG / "setup.json").write_text(json.dumps({"setupComplete": True}))
+    if history_items is not None:
+        (DATA / "history.json").write_text(json.dumps(history_items))
+
+
+def popup_window(display):
+    r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Win11Clip$"],
+                       env=base_env(DISPLAY=display), capture_output=True, text=True)
+    ids = r.stdout.split()
+    return ids[-1] if ids else None
+
+
+def show_popup(display, bus, control_socket):
+    start_app("second-instance", display, bus, control_socket, "--clipboard")
+    return wait(lambda: popup_window(display), 15)
+
+
+def xdotool(display, *args):
+    subprocess.run(["xdotool", *args], env=base_env(DISPLAY=display), check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def screenshot(display, name):
+    path = OUT / f"{name}.png"
+    subprocess.run(["import", "-display", display, "-window", "root", str(path)],
+                   env=base_env(DISPLAY=display), check=False, stderr=subprocess.DEVNULL)
+    return path
+
+
+# -- the real clipsync --------------------------------------------------------------------------
+
+
+def member_config(device_id, name, port, relay_port, token, key):
+    return f"""device_id = "{device_id}"
+name = "{name}"
+group_id = "{GROUP}"
+token = "{token}"
+e2e_key = "{key}"
+bind = "127.0.0.1"
+port = {port}
+poll_interval = 0.2
+clipboard_backend = "xclip"
+notify_images = false
+image_helper = false
+state_dir = "{SANDBOX / 'state' / device_id}"
+
+[relay]
+address = "ws://127.0.0.1:{relay_port}/"
+device_id = "{RELAY_ID}"
+"""
+
+
+def live():
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    key = base64.b64encode(os.urandom(32)).decode()
+    relay_port = free_port()
+    (SANDBOX / "relay.toml").write_text(f"""token = "not-used-by-the-relay"
+device_id = "{RELAY_ID}"
+name = "Test relay"
+role = "relay"
+bind = "127.0.0.1"
+port = {relay_port}
+state_dir = "{SANDBOX / 'state' / 'relay'}"
+
+[[serve_groups]]
+id = "{GROUP}"
+token = "{token}"
+""")
+    (SANDBOX / "laptop.toml").write_text(
+        member_config(LAPTOP_ID, "Test laptop", free_port(), relay_port, token, key))
+    (SANDBOX / "phone.toml").write_text(
+        member_config(PHONE_ID, "Test phone", free_port(), relay_port, token, key))
+    wrapper = SANDBOX / "bin/clipsync"
+    wrapper.write_text(f'#!/bin/sh\nPYTHONPATH="{LAB}" exec python3 -m clipsync.cli "$@"\n')
+    wrapper.chmod(0o755)
+
+    laptop_display, phone_display = xvfb(), xvfb()
+    bus = private_bus()
+    laptop_sock, phone_sock = SANDBOX / "laptop.sock", SANDBOX / "phone.sock"
+
+    def daemon(name, config, display, sock):
+        (RUN / name).mkdir(mode=0o700, exist_ok=True)
+        return spawn(name, ["python3", "-m", "clipsync.daemon", "--config", str(config)],
+                     base_env(PYTHONPATH=LAB, DISPLAY=display, CLIPSYNC_CONTROL_SOCKET=sock,
+                              XDG_RUNTIME_DIR=RUN / name, DBUS_SESSION_BUS_ADDRESS=bus))
+
+    daemon("relay", SANDBOX / "relay.toml", laptop_display, SANDBOX / "relay.sock")
+    time.sleep(1)
+    daemon("laptop", SANDBOX / "laptop.toml", laptop_display, laptop_sock)
+    daemon("phone", SANDBOX / "phone.toml", phone_display, phone_sock)
+
+    def both_connected():
+        try:
+            snaps = [json.loads(request(s, "status")[1]) for s in (laptop_sock, phone_sock)]
+        except (OSError, ValueError):
+            return False
+        online = {d["id"] for d in snaps[0]["devices"] if d.get("online")}
+        return all(s["connected"] for s in snaps) and PHONE_ID in online
+
+    if not check("test group up: relay and two daemons connected", wait(both_connected, 30),
+                 log_text("laptop")[-300:]):
+        return
+
+    def record_feed():
+        """The laptop's feed as Win11Clip sees it, with arrival times, for the record."""
+        started = time.monotonic()
+        with socket.socket(socket.AF_UNIX) as s, open(OUT / "live-feed.jsonl", "w") as out:
+            s.connect(str(laptop_sock))
+            s.sendall(b"subscribe\n")
+            for line in s.makefile():
+                out.write(f"{time.monotonic() - started:7.3f} {line}")
+                out.flush()
+
+    threading.Thread(target=record_feed, daemon=True).start()
+    seed_app([])
+    start_app("app", laptop_display, bus, laptop_sock)
+    check("Win11Clip follows the feed",
+          wait(lambda: "[clipsync] feed connected" in log_text("app"), 30), log_text("app")[-400:])
+
+    # 1. text copied on the phone arrives with its device
+    started = time.monotonic()
+    xclip_set(phone_display, b"W11C-LIVE text from the phone")
+    item = wait(lambda: find_text("W11C-LIVE text from the phone"), 15)
+    took = time.monotonic() - started
+    check("text from the phone reaches the history", item, history())
+    # The device can be named a moment after the item lands (late credit).
+    item = wait(lambda: (find_text("W11C-LIVE text from the phone") or {}).get("source") and
+                find_text("W11C-LIVE text from the phone"), 5) or item
+    source = (item or {}).get("source") or {}
+    check("it is credited to Test phone",
+          source.get("device_id") == PHONE_ID and source.get("name") == "Test phone", source)
+    results[-1]["detail"] = f"{took:.2f} s copy to history; source {source}"
+
+    # 2. an image from the phone
+    xclip_set(phone_display, test_png(), "image/png")
+    def first_image():
+        return next((i for i in history() if i["content"]["type"] == "Image"), None)
+
+    check("an image from the phone reaches the history", wait(first_image, 20))
+    image = wait(lambda: (first_image() or {}).get("source") and first_image(), 5) or first_image()
+    check("the image is credited to Test phone",
+          ((image or {}).get("source") or {}).get("device_id") == PHONE_ID, (image or {}).get("source"))
+    check("the app log says where it came from",
+          f"came from {PHONE_ID}" in log_text("app"), log_text("app")[-300:])
+
+    # 3. a local copy has no source and still syncs out
+    xclip_set(laptop_display, b"W11C-LIVE local copy")
+    local = wait(lambda: find_text("W11C-LIVE local copy"), 10)
+    check("a local copy is in the history without a source", local and "source" not in local, local)
+    check("the local copy syncs to the phone (the group works both ways)",
+          wait(lambda: xclip_get(phone_display) == "W11C-LIVE local copy", 15),
+          xclip_get(phone_display))
+
+    # 4. Send to devices: Ctrl+Enter on the local item after the phone sent something newer
+    xclip_set(phone_display, b"W11C-LIVE phone two")
+    check("a second phone text arrives", wait(lambda: find_text("W11C-LIVE phone two"), 15))
+    check("it is credited to Test phone too",
+          wait(lambda: ((find_text("W11C-LIVE phone two") or {}).get("source") or {})
+               .get("device_id") == PHONE_ID, 5), find_text("W11C-LIVE phone two"))
+    check("the local copy is still not credited to a device",
+          "source" not in (find_text("W11C-LIVE local copy") or {}), find_text("W11C-LIVE local copy"))
+    window = show_popup(laptop_display, bus, laptop_sock)
+    check("the popup opens (second instance over the private bus)", window)
+    time.sleep(1.5)
+    screenshot(laptop_display, "live-popup-sources")
+    texts = [i["content"].get("data") for i in history()]
+    offset = texts.index("W11C-LIVE local copy") if "W11C-LIVE local copy" in texts else 1
+    if window:
+        xdotool(laptop_display, "windowfocus", "--sync", window)
+        for _ in range(offset):
+            xdotool(laptop_display, "key", "Down")
+            time.sleep(0.2)
+        xdotool(laptop_display, "key", "ctrl+Return")
+    sent = wait(lambda: xclip_get(phone_display) == "W11C-LIVE local copy", 15)
+    check("Send to devices puts the item on the phone", sent, xclip_get(phone_display))
+    check("clipsync logged the send",
+          wait(lambda: "send requested: sent" in log_text("laptop"), 3), log_text("laptop")[-300:])
+    # The phone can have it before the app has printed clipsync's answer.
+    check("the app logged clipsync's answer",
+          wait(lambda: 'send to devices: Ok("sent")' in log_text("app"), 3), log_text("app")[-300:])
+    copies = [t for t in (i["content"].get("data") for i in history()) if t == "W11C-LIVE local copy"]
+    check("no duplicate history item after sending", len(copies) == 1, copies)
+    time.sleep(0.5)
+    screenshot(laptop_display, "live-popup-after-send")
+
+    # 5. clipsync stops and comes back
+    stop("laptop")
+    check("clipsync stopping is noticed", wait(lambda: "feed closed" in log_text("app"), 10))
+    check("Win11Clip keeps running without clipsync",
+          next(p for n, p in procs if n == "app").poll() is None)
+    daemon("laptop2", SANDBOX / "laptop.toml", laptop_display, laptop_sock)
+    check("clipsync is found again after a restart",
+          wait(lambda: log_text("app").count("[clipsync] feed connected") >= 2, 45))
+
+
+# -- a scripted feed (placeholders) --------------------------------------------------------------
+
+SNAPSHOT = {"event": "snapshot", "v": 1, "time": 1,
+            "you": {"id": LAPTOP_ID, "name": "Test laptop", "kind": "laptop"},
+            "connected": True, "paused": False, "hub": None,
+            "devices": [
+                {"id": PHONE_ID, "name": "Test phone", "kind": "phone", "color": 2, "online": True},
+                {"id": "w11c-test-tablet", "name": "Test tablet", "kind": "tablet", "color": 1,
+                 "online": True},
+                {"id": LAPTOP_ID, "name": "Test laptop", "kind": "laptop", "color": 0,
+                 "online": True, "self": True}],
+            "rules": {"paused": False, "send_to": {}, "receive_from": {}}}
+
+
+def fake():
+    sock_path = SANDBOX / "fake.sock"
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(sock_path))
+    server.listen(4)
+    subscribers = []
+
+    def serve():
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            line = conn.makefile().readline().strip()
+            if line == "subscribe":
+                conn.sendall((json.dumps(SNAPSHOT) + "\n").encode())
+                subscribers.append(conn)
+            else:
+                conn.sendall(b"4 not in the fake\n")
+                conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+
+    def flow(sender, mime, size):
+        line = json.dumps({"event": "flow", "v": 1, "dir": "in", "from": sender, "mime": mime,
+                           "bytes": size, "time": 2}) + "\n"
+        for conn in subscribers:
+            conn.sendall(line.encode())
+
+    def text_item(i, text, minutes, source=None):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - minutes * 60))
+        item = {"id": f"id-{i}", "content": {"type": "Text", "data": text}, "timestamp": stamp,
+                "pinned": False, "preview": text}
+        if source:
+            item["source"] = source
+        return item
+
+    phone = {"device_id": PHONE_ID, "name": "Test phone", "kind": "phone", "color": 2}
+    tablet = {"device_id": "w11c-test-tablet", "name": "Test tablet", "kind": "tablet", "color": 1}
+    seed_app([
+        text_item(1, "Meeting moved to 4 pm", 2, phone),
+        text_item(2, "git log --oneline -5", 7),
+        text_item(3, "https://example.org/recipe", 31, tablet),
+        text_item(4, "Shopping: milk, eggs, bread", 80),
+    ])
+    display = xvfb()
+    bus = private_bus()
+    start_app("app", display, bus, sock_path)
+    check("Win11Clip follows the scripted feed",
+          wait(lambda: "[clipsync] feed connected" in log_text("app"), 30), log_text("app")[-400:])
+    window = show_popup(display, bus, sock_path)
+    check("the popup opens", window)
+    time.sleep(1.5)
+    screenshot(display, "fake-sources")
+    flow(PHONE_ID, "image/png", 3 * 1024 * 1024)
+    time.sleep(1.5)
+    screenshot(display, "fake-placeholder-arriving")
+    # 15 s + 2 s per MiB: 21 s for 3 MiB
+    time.sleep(21)
+    screenshot(display, "fake-placeholder-failed")
+    # The emoji tab, for the UI ideas doc (tab offsets as in scripts/gui-test/flows.py).
+    geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window or "0"],
+                              env=base_env(DISPLAY=display), capture_output=True, text=True).stdout
+    values = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
+    if "X" in values:
+        x, y = int(values["X"]), int(values["Y"])
+        xdotool(display, "mousemove", str(x + 127), str(y + 43), "click", "1")
+        time.sleep(1.5)
+        screenshot(display, "fake-emoji-tab")
+    check("screenshots taken", all((OUT / f"{n}.png").exists() for n in
+                                     ("fake-sources", "fake-placeholder-arriving",
+                                      "fake-placeholder-failed")))
+    server.close()
+
+
+try:
+    started = time.monotonic()
+    (live if MODE == "live" else fake)()
+finally:
+    for name, p in reversed(procs):
+        if p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    time.sleep(0.5)
+    for name, p in procs:
+        if p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    for name in [n for n, _ in procs if not n.startswith("xvfb")] + ["second-instance"]:
+        text = log_text(name)
+        if text:
+            (OUT / f"{MODE}-{name}.log").write_text(text)
+    (OUT / f"{MODE}-results.json").write_text(json.dumps(results, indent=1))
+    passed = sum(r["ok"] for r in results)
+    print(f"{passed}/{len(results)} checks passed in {time.monotonic() - started:.0f} s")
+    sys.exit(0 if results and passed == len(results) else 1)
