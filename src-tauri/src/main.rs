@@ -17,7 +17,6 @@ use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
 use win11clip_lib::clipsync_feed::{self, Feed, Kind as FeedKind};
 use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
-use win11clip_lib::config_manager::resolve_window_position;
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
 use win11clip_lib::focus_manager::x11_robust_activate;
 use win11clip_lib::focus_manager::{
@@ -35,6 +34,7 @@ use win11clip_lib::shortcut_manager;
 use win11clip_lib::show_debug;
 use win11clip_lib::theme_manager::{self, ThemeInfo};
 use win11clip_lib::user_settings::{UserSettings, UserSettingsManager};
+use win11clip_lib::window_position::resolve_window_position;
 
 /// Global flag to track if we started in background mode
 /// This is used to block the initial window show
