@@ -78,23 +78,56 @@ so the key defaults to on at runtime too.
 What the scenario cannot cover: the real Super+. binding and spawn-at's placement (the harness
 sends `--emoji` itself), and real mouse hardware. The cause sits below both: every List call.
 
+## Part 3: "Close on Background Typing" removed (`e5f6f15`)
+
+Gortex (`UserSettings.close_on_typing_when_unfocused`: one result, the field itself) and grep
+agree: only declared, saved and shown, never read. So it was not part of part 1's cause.
+Removed: the toggle in `SettingsApp.tsx`, the key in `types/clipboard.ts` and both frontend
+defaults, the backend field and its default. A test loads Harsh's exact file (key present, set
+to `false` to make sure it is really read and ignored), checks his values arrive, and that the
+next save drops the key. B29 closed: removed at Harsh's request. The GUI harness keeps the key
+in its copy of his settings on purpose (an old file).
+
+Undo: `git revert e5f6f15`. Installed 0.7.6 reading a file without the key uses its default.
+
+## Part 4: `SingleMainWindow=true` (`d4cfb37`)
+
+Added to the repo's menu entry (`bundle/linux/io.github.harshp2008.win11clip.desktop`), the
+AppImage template (`appimage.desktop`) and the AppImage entry `install.sh` writes. Not to the
+hidden entry or the autostart entry (not launchers). `desktop-file-validate` passes;
+`tests/naming.rs` checks the key. Installed entries are not touched; they get it with the next
+package. Undo: `git revert d4cfb37`.
+
+## Part 5: install script through the gateway (`6ca18f1`)
+
+Backup and restart as harsh; the one root step uses `sudo -n` when that works, otherwise the
+script stops after the backup and prints the exact root command and the restart command.
+`--root-step DIR` only copies (sha256 recorded by the backup step, checked before and after the
+copy, owner and mode of the installed file kept, atomic rename; refuses if the folder is not
+writable). `--restart` refuses when the installed file is not the recorded build. `revert.sh`
+has the same three modes. `scripts/test-install-test-build.sh`: 28/28 against a fake install
+with a `sudo` that always refuses. Documented in
+[../install-test-build.md](../install-test-build.md) ("Installing through the gateway").
+Undo: `git revert 6ca18f1` (back to the sudo-only script).
+
 ## Running status
 
 ### Done
 
 - [x] Part 1 diagnosis (above)
 - [x] Part 1 fix, unit tests, nested-shell scenarios with a class-less window (`f5c8c3b`)
+- [x] Part 3 "Close on Background Typing" removed (`e5f6f15`), B29 closed
+- [x] Part 4 `SingleMainWindow=true` (`d4cfb37`)
+- [x] Part 5 install script through the gateway (`6ca18f1`)
 
 ### To do
 
 - [ ] Part 2 Send button out of the row, overflow menu, Ctrl+click, keyboard
-- [ ] Part 3 remove "Close on Background Typing"
-- [ ] Part 4 `SingleMainWindow=true` in the repo's desktop files
-- [ ] Part 5 install script through the gateway
 - [ ] Part 6 full checks; part 7 release build; part 8 docs, PR
 
 ### Bugs
 
 | # | State | Bug |
 |---|---|---|
+| Win11Clip B29 | closed `e5f6f15`: removed at Harsh's request | "Close on Background Typing" did nothing |
 | Win11Clip B32 | fixed `f5c8c3b` | window-calls `List` with a `null` class or title (UScreen's `evdi_helper`) fails to parse: keep-open falls back to paste-and-close |
