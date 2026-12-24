@@ -22,7 +22,8 @@ use win11clip_lib::focus_manager::x11_robust_activate;
 use win11clip_lib::focus_manager::{
     gnome_extension_force_pin, restore_focused_window, save_focused_window,
     wayland_activate_window_id, wayland_clear_saved_window_id, wayland_get_clipboard_window_id,
-    wayland_get_saved_window_id, wayland_save_focused_window_id, wayland_set_keep_above,
+    wayland_get_saved_window_id, wayland_popup_has_focus, wayland_save_focused_window_id,
+    wayland_set_keep_above,
 };
 use win11clip_lib::input_simulator::simulate_paste_keystroke;
 use win11clip_lib::keep_open;
@@ -1393,11 +1394,6 @@ fn main() {
                         return;
                     }
 
-                    let state = w_clone.state::<AppState>();
-                    if state.is_mouse_inside.load(Ordering::Relaxed) {
-                        return;
-                    }
-
                     // Don't hide if settings window is visible (for live preview)
                     if let Some(settings_window) =
                         app_handle_for_event.get_webview_window("settings")
@@ -1405,6 +1401,35 @@ fn main() {
                         if settings_window.is_visible().unwrap_or(false) {
                             return;
                         }
+                    }
+
+                    // The page thinks the pointer is over the popup (a click inside, a drag).
+                    // WebKit does not always send it a mouseleave, so on Wayland the shell is
+                    // asked shortly after where focus went: to another window means a click
+                    // elsewhere, so hide (Win11Clip B30: the popup used to stay open). During a
+                    // drag the shell keeps the popup as its focus window, so it stays.
+                    let state = w_clone.state::<AppState>();
+                    if state.is_mouse_inside.load(Ordering::Relaxed) {
+                        if is_wayland() {
+                            let window = w_clone.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_millis(40));
+                                if IPC_TAB_SWITCH_IN_PROGRESS.load(Ordering::SeqCst)
+                                    || KEEP_OPEN_PASTE_IN_PROGRESS.load(Ordering::SeqCst)
+                                    || window.is_focused().unwrap_or(true)
+                                {
+                                    return;
+                                }
+                                if wayland_popup_has_focus() == Some(false) {
+                                    if let Some(state) = window.try_state::<AppState>() {
+                                        state.config_manager.lock().sync_to_disk();
+                                        state.is_mouse_inside.store(false, Ordering::Relaxed);
+                                    }
+                                    let _ = window.hide();
+                                }
+                            });
+                        }
+                        return;
                     }
 
                     if is_wayland() {

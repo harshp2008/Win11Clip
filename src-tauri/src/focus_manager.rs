@@ -617,6 +617,16 @@ pub fn wayland_focused_window_id() -> Option<u64> {
     wc_call_list().ok()?.iter().find(|w| w.focus).map(|w| w.id)
 }
 
+/// Whether the shell's focus window is the popup (`None`: window-calls did not answer).
+pub fn wayland_popup_has_focus() -> Option<bool> {
+    Some(
+        wc_call_list()
+            .ok()?
+            .iter()
+            .any(|w| w.focus && w.is_clipboard()),
+    )
+}
+
 /// Looks up the clipboard window ID from the live window list.
 /// Matches the clipboard history main window (handling both wrapper and binary names).
 pub fn wayland_get_clipboard_window_id() -> Result<u64, String> {
