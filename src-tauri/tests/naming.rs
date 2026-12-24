@@ -678,10 +678,6 @@ fn the_upstream_project_is_only_credited_and_handled_where_expected() {
         ),
         ("aur/win11clip.install", "none expected"),
         (
-            ".github/FUNDING.yml",
-            "the sponsor button: the owner's decision",
-        ),
-        (
             ".all-contributorsrc",
             "the contributors of the upstream project",
         ),
