@@ -185,7 +185,7 @@ curl -fsSL https://raw.githubusercontent.com/harshp2008/spawn-at/main/install.sh
 spawn-at -V   # must print spawn-at 0.2.4 or newer
 ```
 
-**On Wayland, a newly installed or updated GNOME extension only loads after you log out and back in.** Do that once after installing or updating `spawn-at` or any of these extensions. With the Quick Install script, a one-time check runs about 20 seconds after you log in and shows a notification, either "Win11Clip is ready" or which extension did not load (details in `~/.local/state/win11clip-installer/firstrun.log`). A manual install has no such check, so use the commands under [Troubleshooting](#-troubleshooting) to look at the extensions yourself.
+**On Wayland, a newly installed or updated GNOME extension only loads after you log out and back in.** The installer offers to log you out: it ends only the desktop session (never your other programs) and, if it cannot, tells you to log out yourself. Do that once after installing or updating `spawn-at` or any of these extensions. With the Quick Install script, a one-time check runs about 20 seconds after you log in and shows a notification, either "Win11Clip is ready" or which extension did not load (details in `~/.local/state/win11clip-installer/firstrun.log`). A manual install has no such check, so use the commands under [Troubleshooting](#-troubleshooting) to look at the extensions yourself.
 
 ---
 
@@ -257,7 +257,9 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (25 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (30 scenarios), and `layout.py` the row, menu and scrollbar layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `npm run test:unit` runs the frontend's pure logic tests (`node --test`, nothing to install).
+- `scripts/real-session/run.py` tries a separate, fenced-off test instance on your real GNOME session, only while nobody uses it: [docs/testing/real-session.md](docs/testing/real-session.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
 
 - `scripts/test-*.sh` check the installer and shortcut setup in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.

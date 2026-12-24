@@ -1,0 +1,295 @@
+"""Layout checks and pictures of the clipboard list: row text, the "..." menu, the scrollbar.
+
+    scripts/gui-test/run.sh [--binary PATH] [--keep] layout.py [SCENARIO ...]
+    scripts/gui-test/run.sh --keep layout.py shots LABEL
+
+Each scenario runs once per theme (dark, light) with a long history like Harsh's (long lines,
+names without spaces, more rows than fit). `shots LABEL` only takes the pictures:
+out/layout-<what>-<theme>-<LABEL>.png, cropped to the popup. See docs/testing/gui-tests.md.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+import traceback
+
+from PIL import Image, ImageChops
+
+from flows import RUN, Check, Flow
+from harness import OUT, Session, wait_for
+
+KEY_ESC, KEY_DOWN, KEY_SHIFT, KEY_F10 = 1, 108, 42, 68
+
+
+def text_item(i, text, minutes_ago, pinned=False):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - minutes_ago * 60))
+    return {"id": f"id-{i}", "content": {"type": "Text", "data": text}, "timestamp": stamp,
+            "pinned": pinned, "preview": text}
+
+
+# The rows of Harsh's screenshot (24 Dec), plus a word with no break at all.
+LONG_HISTORY = [
+    text_item(1, "Win11Clip: a test build is ready for you to try. Install it with the backup script and tell me what you see", 1),
+    text_item(2, "CLIPSYNC-TEST-old-to-main-141037", 3),
+    text_item(3, "😄", 4),
+    text_item(4, "CLIPSYNC-TEST-old-to-phone-140943", 6),
+    text_item(5, "W11C" + "X" * 80, 9),
+    text_item(6, "https://example.org/a-rather-long-recipe-link-for-sourdough-bread-with-a-starter", 12),
+    text_item(7, "short", 15),
+    text_item(8, "git log --oneline --graph --decorate -20", 20),
+    text_item(9, "Shopping: milk, eggs, bread, coffee", 30),
+    text_item(10, "CLIPSYNC-TEST-main-to-old-135501", 40),
+    text_item(11, "Meeting moved to 4 pm, room 3B on the second floor. Bring the printed slides.", 50),
+    text_item(12, "last item in the list", 60),
+]
+
+THEMES = ("dark", "light")
+
+
+def popup_image(f: Flow, name):
+    """The popup's own picture (its window actor: no pointer drawn over it), as RGB on the
+    desktop's background colour."""
+    path = OUT / f"{name}.png"
+    if not f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(path))})"):
+        raise RuntimeError("no popup to picture")
+    image = Image.open(path).convert("RGBA")
+    box = image.getchannel("A").getbbox()
+    if box:
+        image = image.crop(box)
+    flat = Image.new("RGBA", image.size, (40, 40, 40, 255))
+    flat.alpha_composite(image)
+    image = flat.convert("RGB")
+    image.save(path)
+    return image
+
+
+def start(f: Flow, theme):
+    f.start(settings={"theme_mode": theme}, clipsync=True, history=LONG_HISTORY,
+            env={"W11C_SHOW_DEBUG": "1"})
+    f.open("clipboard")
+    time.sleep(1.0)
+    # The pointer on the tab bar: no row is hovered.
+    f.s.move(*f.at(300, 43))
+    time.sleep(0.4)
+
+
+def changed_box(before, after, threshold=40):
+    """The box of the pixels that changed clearly between two pictures, or None."""
+    diff = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > threshold else 0)
+    return diff.getbbox()
+
+
+# -- 2: the text ends before the controls' column ---------------------------------------------
+
+def text_pixels(image, box, theme):
+    """Pixels in `box` that look like text: near white on dark, near black on light."""
+    region = image.crop(box)
+    count = 0
+    for r, g, b in region.getdata():
+        if (theme == "dark" and min(r, g, b) > 175) or (theme == "light" and max(r, g, b) < 80):
+            count += 1
+    return count
+
+
+def row_text_column(f: Flow, theme):
+    start(f, theme)
+    image = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-rows")
+    w, h = image.size
+    # The controls' column: the last 40 px of a row (rows end 12 px before the popup's edge),
+    # Harsh's red line. Below the tab bar and the search box, above the footer.
+    box = (w - 12 - 40, 100, w - 12 - 2, h - 30)
+    count = text_pixels(image, box, theme)
+    f.check(f"{theme}: no text in the rows' right 40 px when no row is hovered", count < 4,
+            f"{count} text pixels in {box}")
+
+
+# -- 4: the menu stays inside the popup -------------------------------------------------------
+
+MENU_LINE = re.compile(r"item menu: x=(\S+) y=(\S+) w=(\S+) h=(\S+) side=(\w+) view=(\d+)x(\d+)")
+
+
+def menu_place(f: Flow, theme, name, open_menu):
+    """Opens a menu; returns where the page put it, from its log line (W11C_SHOW_DEBUG).
+    Builds before ux-round2 fix 4 log nothing, and a picture diff cannot find the menu (opening
+    it also moves the selection): those fail with "no placement logged". The pictures are kept
+    for the eye."""
+    seen = len(MENU_LINE.findall(f.s.app_log()))
+    before = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-{name}-closed")
+    open_menu()
+    time.sleep(0.6)
+    after = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-{name}-open")
+    f.s.key(KEY_ESC)  # closes the menu only
+    time.sleep(0.4)
+    lines = MENU_LINE.findall(f.s.app_log())[seen:]
+    if lines:
+        x, y, w, h, side, vw, vh = lines[-1]
+        x, y, w, h = float(x), float(y), float(w), float(h)
+        return (x, y, x + w, y + h), side, (int(vw), int(vh))
+    return None, "no placement logged (a build before fix 4?)", after.size
+
+
+def selected_row_top(image, x, from_y):
+    """The top of the selected row's accent ring, looking down the column x from from_y."""
+    for y in range(from_y, image.height):
+        r, g, b = image.getpixel((x, y))
+        if b > 170 and r < 90 and b - g > 50:
+            return y
+    return None
+
+
+def check_menu(f: Flow, theme, name, box, side, size, avoid_top=None):
+    w, h = size
+    if box is None:
+        f.check(f"{theme}: {name}: the menu's placement was logged", False, side)
+        return
+    left, top, right, bottom = box
+    f.check(f"{theme}: {name}: menu fully inside the popup", left >= 2 and top >= 2 and right <= w - 2
+            and bottom <= h - 2, f"menu {box}, opened {side}, popup {w}x{h}")
+    # Three entries (Pin, Send to devices, Delete): about 100 px.
+    f.check(f"{theme}: {name}: whole menu (three entries)", bottom - top >= 90, f"menu {box}")
+    if avoid_top is not None:
+        f.check(f"{theme}: {name}: opens above the row, not over it", bottom <= avoid_top + 1,
+                f"menu bottom {bottom}, row top {avoid_top}")
+
+
+def menu_near_bottom(f: Flow, theme):
+    start(f, theme)
+    w = f.s.popup()["w"]
+    h = f.s.popup()["h"]
+
+    # Right-click near the bottom right corner: the menu must go up and to the left.
+    def right_click():
+        f.click_popup(w - 30, h - 45, button=3)
+    box, side, size = menu_place(f, theme, "right-click", right_click)
+    check_menu(f, theme, "right-click at the bottom right", box, side, size)
+
+    # The "..." of a row near the bottom: hover it, find its button (it shows on hover).
+    f.s.move(*f.at(150, h - 60))
+    time.sleep(0.5)
+    hovered = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover-bottom")
+    f.s.move(*f.at(300, 43))
+    time.sleep(0.5)
+    plain = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-plain")
+    # The button is the strongest change in the right column of the hovered row.
+    column = (w - 60, 90, w - 4, h - 20)
+    icon = changed_box(plain.crop(column), hovered.crop(column), 90)
+    if icon is None:
+        f.check(f"{theme}: found the bottom row's '...' button", False, "no icon")
+        return
+    bx = column[0] + (icon[0] + icon[2]) // 2
+    by = column[1] + (icon[1] + icon[3]) // 2
+
+    def more_button():
+        f.s.move(*f.at(150, h - 60))
+        time.sleep(0.4)
+        f.click_popup(bx, by)
+    box, side, size = menu_place(f, theme, "more-button", more_button)
+    row_top = selected_row_top(hovered, w // 2, 200)
+    check_menu(f, theme, "'...' of a row near the bottom", box, side, size, avoid_top=row_top)
+
+    # The keyboard: the last row selected (the list scrolled to the bottom), Shift+F10.
+    f.s.move(*f.at(300, 43))
+    for _ in range(len(LONG_HISTORY) + 2):
+        f.s.key(KEY_DOWN)
+        time.sleep(0.05)
+    time.sleep(0.4)
+
+    def shift_f10():
+        f.s.key(KEY_SHIFT, KEY_F10)
+    box, side, size = menu_place(f, theme, "shift-f10", shift_f10)
+    check_menu(f, theme, "Shift+F10 on the last row", box, side, size)
+
+
+# -- 6: the scrollbar never covers the rows ---------------------------------------------------
+
+def scrollbar_gutter(f: Flow, theme):
+    start(f, theme)
+    w, h = f.s.popup()["w"], f.s.popup()["h"]
+    # Show the scrollbar first (an overlay scrollbar only appears on movement), pointer away.
+    f.s.scroll(*f.at(150, 300), 1)
+    f.s.scroll(*f.at(150, 300), -1)
+    f.s.move(*f.at(300, 43))
+    time.sleep(0.3)
+    rest = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-rest")
+    # Hover the scrollbar (an overlay scrollbar widens), then press and hold on it (no scroll).
+    f.s.move(*f.at(w - 3, 140))
+    time.sleep(0.8)
+    hover = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover")
+    f.s.eval("T.pointer.notify_button(T.now(), 1, 1)")
+    time.sleep(0.6)
+    held = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-drag")
+    f.s.eval("T.pointer.notify_button(T.now(), 1, 0)")
+    time.sleep(0.3)
+    # Rows end 12 px before the edge; their border and focus ring reach w-11. The scrollbar
+    # may only draw to the right of that, in its own gutter.
+    for label, image in (("hovered", hover), ("pressed", held)):
+        box = changed_box(rest, image, 25)
+        f.check(f"{theme}: scrollbar {label}: nothing drawn over the rows",
+                box is None or box[0] >= w - 10, f"changed {box}, popup width {w}")
+    # And the thumb is there, in the gutter: the strip right of the rows has a thumb (light
+    # and dark parts), and the rows end before the strip.
+    strip = [sum(rest.getpixel((w - 4, y))) / 3 for y in range(70, h - 10)]
+    f.check(f"{theme}: a scrollbar thumb is drawn in the gutter", max(strip) - min(strip) > 12,
+            f"luminance {min(strip):.0f}..{max(strip):.0f} at x={w - 4}")
+
+
+def shots(label):
+    """The pictures for docs/img/ux-round2/, both themes."""
+    for theme in THEMES:
+        RUN[0] += 1
+        with Session() as s:
+            f = Flow(s, Check(f"shots-{theme}"))
+            start(f, theme)
+            w, h = s.popup()["w"], s.popup()["h"]
+            popup_image(f, f"layout-rows-{theme}-{label}")
+            s.move(*f.at(150, 157))
+            time.sleep(0.5)
+            popup_image(f, f"layout-hover-{theme}-{label}")
+            f.click_popup(w - 30, h - 45, button=3)
+            time.sleep(0.5)
+            popup_image(f, f"layout-menu-{theme}-{label}")
+            s.key(KEY_ESC)
+            time.sleep(0.3)
+            s.move(*f.at(w - 3, 140))
+            time.sleep(0.8)
+            s.eval("T.pointer.notify_button(T.now(), 1, 1)")
+            time.sleep(0.6)
+            popup_image(f, f"layout-scrollbar-{theme}-{label}")
+            s.eval("T.pointer.notify_button(T.now(), 1, 0)")
+    print("written to", OUT)
+
+
+SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter]}
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["shots"]:
+        shots(args[1] if len(args) > 1 else "now")
+        return
+    results = []
+    for name in args or list(SCENARIOS):
+        for theme in THEMES:
+            RUN[0] += 1
+            print(f"== {name} ({theme})", flush=True)
+            check = Check(name)
+            try:
+                with Session() as s:
+                    SCENARIOS[name](Flow(s, check), theme)
+            except Exception as error:
+                check("scenario ran to the end", False, f"{error!r}")
+                traceback.print_exc()
+            (OUT / "app.log").unlink(missing_ok=True)
+            results.append({"scenario": f"{name}-{theme}", "ok": check.ok, "checks": check.checks})
+            print(f"   {'PASS' if check.ok else 'FAIL'} {name} ({theme})", flush=True)
+    (OUT / "layout-results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    passed = sum(r["ok"] for r in results)
+    print(f"\n{passed}/{len(results)} scenarios passed")
+    sys.exit(0 if passed == len(results) else 1)
+
+
+if __name__ == "__main__":
+    main()

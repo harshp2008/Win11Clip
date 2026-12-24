@@ -40,3 +40,7 @@ temp/*
 # Test run output
 scripts/gui-test/out/
 scripts/clipsync-live/out/
+
+# Python bytecode of the test scripts
+__pycache__/
+scripts/real-session/last-results.json

@@ -83,7 +83,7 @@ class Flow:
     def __init__(self, s: Session, check: Check):
         self.s, self.check = s, check
 
-    def start(self, target="gtk4", settings=None, clipsync=False, history=None):
+    def start(self, target="gtk4", settings=None, clipsync=False, history=None, env=None):
         # Each scenario starts from a fresh app state (emoji recents would move the grid).
         for folder in (DATA, CONFIG):
             shutil.rmtree(folder, ignore_errors=True)
@@ -92,7 +92,9 @@ class Flow:
         fake.chmod(0o755)
         (OUT / "clipsync.log").write_text("")
         self.t = self.s.target(target)
-        env = {"CLIPSYNC_CONTROL_SOCKET": self.s.fake_clipsync()} if clipsync else {}
+        env = dict(env or {})
+        if clipsync:
+            env["CLIPSYNC_CONTROL_SOCKET"] = self.s.fake_clipsync()
         self.s.start_app("--background", history=HISTORY if history is None else history,
                          settings=settings or {}, **env)
         time.sleep(3.5)
@@ -468,6 +470,178 @@ def three_emojis(f: Flow):
     f.check("clicking the target window closes the popup", f.wait_hidden())
 
 
+def rapid_clicks(f: Flow, intervals_ms):
+    """Clicks the first row's emojis in turn, one click per interval, timed inside the shell
+    (a gdbus call per click would be slower than the clicks). Every pick must arrive, in
+    order, and the popup must stay open the whole time."""
+    f.open("emoji")
+    points, want = [], ""
+    for i, gap in enumerate(intervals_ms):
+        col = i % len(FIRST_ROW_EMOJI)
+        x, y = f.at(EMOJI_FIRST[0] + EMOJI_PITCH * col, EMOJI_FIRST[1])
+        points.append([x, y, int(gap)])
+        want += FIRST_ROW_EMOJI[col]
+    f.s.eval(
+        f"const pts = {json.dumps(points)}; T.rapidDone = false; let i = 0;"
+        "const click = () => {"
+        "  const [x, y, gap] = pts[i];"
+        "  T.pointer.notify_absolute_motion(T.now(), x, y);"
+        "  T.pointer.notify_button(T.now(), 1, 1);"
+        "  T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, 8, () => {"
+        "    T.pointer.notify_button(T.now(), 1, 0); return T.GLib.SOURCE_REMOVE; });"
+        "  i++;"
+        "  if (i < pts.length) T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, gap, () => { click(); return T.GLib.SOURCE_REMOVE; });"
+        "  else T.rapidDone = true;"
+        "};"
+        "click();"
+    )
+    closed_at = None
+    deadline = time.monotonic() + 15 + 0.4 * len(intervals_ms)
+    while time.monotonic() < deadline:
+        if closed_at is None and not f.visible():
+            closed_at = len(f.t.text())
+        if f.s.eval("return T.rapidDone") and f.t.text() == want:
+            break
+        time.sleep(0.1)
+    got = f.t.wait_text(lambda x: x == want, 3) or f.t.text()
+    f.check(f"all {len(intervals_ms)} picks arrive, in order", got == want,
+            f"got {len(got)} of {len(want)} chars: {got!r}")
+    f.check("popup stayed open during the clicks", closed_at is None,
+            f"closed after {closed_at} chars")
+    f.check("popup still open at the end", f.visible())
+    f.check("popup has keyboard focus at the end", wait_for(f.s.popup_focused, 3, "popup focus")
+            if f.visible() else False, f.s.focused())
+    f.no_new_toasts()
+    f.s.shot(f"{f.check.name}-{RUN[0]}-end")
+
+
+def rapid_varied(f: Flow, classless=True):
+    import random
+    rng = random.Random(RUN[0])
+    if classless:
+        f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    rapid_clicks(f, [rng.randint(50, 100) for _ in range(20)])
+
+
+def emoji_rapid_varied(f: Flow):
+    """Harsh's fast clicks: 20 picks 50 to 100 ms apart, with a class-less window and his settings."""
+    rapid_varied(f)
+
+
+def emoji_rapid_30ms(f: Flow):
+    """50 picks 30 ms apart, with a class-less window and his settings."""
+    f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    rapid_clicks(f, [30] * 50)
+
+
+FIRST_FRAMES = 8
+# Below the tab bar (offsets in the popup's own image): what tells the tabs apart in a frame
+# (the tab bar itself carries a keyboard focus ring that comes and goes).
+CONTENT_BOX = (0, 62, 360, 105)
+
+
+def frame_label(frame, ref_old, ref_new):
+    """'blank' (nothing visible yet), 'old' or 'new': which tab a captured frame shows.
+    Frames of a map animation are smaller and fading, so the visible part is scaled back to the
+    popup's size first; then the content below the tab bar is compared."""
+    from PIL import Image, ImageChops, ImageStat
+    image = Image.open(frame).convert("RGBA")
+    alpha = image.getchannel("A")
+    box = alpha.point(lambda v: 255 if v > 40 else 0).getbbox()
+    if box is None or ImageStat.Stat(alpha).mean[0] < 25:
+        return "blank"
+    old, new = (Image.open(r).convert("RGBA") for r in (ref_old, ref_new))
+    visible = image.crop(box).resize(new.size)
+
+    def distance(ref):
+        a, b = visible.crop(CONTENT_BOX), ref.crop(CONTENT_BOX)
+        return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean[:3]) / 3
+
+    return "old" if distance(old) < distance(new) else "new"
+
+
+def first_frames(f: Flow, old_tab, new_tab, k, spawn_at=True):
+    """Hides the popup on `old_tab`, opens it on `new_tab` (through spawn-at, as Super+V does)
+    and sorts the first frames the compositor paints: each is compared with the popup's image on
+    the old tab (taken before it hid) and on the new tab (taken once it settled). Frames where
+    nothing is visible yet are fine; the first visible one must be the new tab."""
+    ref_old = OUT / f"{f.check.name}-{RUN[0]}-{k}-ref-{old_tab}.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_old))})")
+    f.s.key(KEY_ESC)
+    f.check(f"{k}: popup hides", f.wait_hidden())
+    time.sleep(0.6)
+    prefix = OUT / f"{f.check.name}-{RUN[0]}-{k}-{new_tab}"
+    f.s.eval(f"T.capture('Win11Clip', {FIRST_FRAMES}, {json.dumps(str(prefix))})")
+    f.s.open_tab(new_tab, spawn_at=spawn_at)
+    wait_for(lambda: f.s.eval("return T.captured") >= FIRST_FRAMES, 5, "the first frames")
+    time.sleep(0.8)
+    ref_new = OUT / f"{f.check.name}-{RUN[0]}-{k}-ref-{new_tab}.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_new))})")
+    labels = [frame_label(f"{prefix}-{i}.png", ref_old, ref_new) for i in range(FIRST_FRAMES)]
+    times = f.s.eval("return T.captureTimes")
+    print(f"      frames {k}: " + ", ".join(f"{label}@{t:.1f}" for label, t in zip(labels, times)))
+    shown = [label for label in labels if label != "blank"]
+    f.check(f"{k}: first visible frame is the {new_tab} tab ({old_tab} before)",
+            shown[:1] == ["new"], labels)
+    f.check(f"{k}: no frame of the {old_tab} tab", "old" not in labels, labels)
+
+
+def tab_first_frame(f: Flow):
+    """Super+V after the emoji tab (and Super+. after the clipboard tab), through spawn-at as
+    his binding does: the first frame on screen must already be the asked-for tab, every time
+    (the tab flash, issue 5)."""
+    f.start(settings=HARSH_SETTINGS, env={"W11C_SHOW_DEBUG": "1"})
+    f.open("emoji")
+    for k, (old, new) in enumerate([("emoji", "clipboard"), ("clipboard", "emoji")] * 3):
+        first_frames(f, old, new, k)
+
+
+def first_show_after_start(f: Flow):
+    """The first Super+. after the app started in the background, as at login (B41). The
+    background start maps the popup for a moment and hides it again; the fallback of that map
+    used to make the hidden content visible, so this first show had no wait and showed
+    WebKit's old picture (the clipboard tab). Found by the real-session test."""
+    f.start(settings=HARSH_SETTINGS, env={"W11C_SHOW_DEBUG": "1"})
+    wait_for(lambda: "Background enforcer finished" in f.s.app_log(), 15, "the background start")
+    time.sleep(1.0)
+    prefix = OUT / f"{f.check.name}-{RUN[0]}-emoji"
+    # The first show after a start is slower: up to 30 frames, so the reveal is in them.
+    f.s.eval(f"T.capture('Win11Clip', 30, {json.dumps(str(prefix))})")
+    f.s.open_tab("emoji", spawn_at=True)
+    # The stage paints only when something changes: take what came until it settles.
+    wait_for(lambda: f.s.eval("return T.captured") >= 1, 8, "the first frame")
+    last, still = -1, 0
+    while still < 4:
+        time.sleep(0.25)
+        now = f.s.eval("return T.captured")
+        still, last = (still + 1, now) if now == last else (0, now)
+    frames = last
+    ref_new = OUT / f"{f.check.name}-{RUN[0]}-ref-emoji.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_new))})")
+    f.s.open_tab("clipboard", spawn_at=True)  # in place: the clipboard tab, for comparison
+    time.sleep(1.0)
+    ref_old = OUT / f"{f.check.name}-{RUN[0]}-ref-clipboard.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_old))})")
+    labels = [frame_label(f"{prefix}-{i}.png", ref_old, ref_new) for i in range(frames)]
+    print("      frames: " + ", ".join(labels))
+    shown = [label for label in labels if label != "blank"]
+    f.check("first visible frame is the emoji tab", shown[:1] == ["new"], labels)
+    f.check("no frame of the clipboard tab", "old" not in labels, labels)
+    log = f.s.app_log()
+    f.check("the start's hidden map did not make the content visible",
+            "content opacity 1 (fallback)" not in log.split("window.show() called")[0], "")
+
+
+def tab_first_frame_direct(f: Flow):
+    """The same without spawn-at (the second instance started directly)."""
+    f.start(settings=HARSH_SETTINGS)
+    f.open("emoji")
+    for k, (old, new) in enumerate([("emoji", "clipboard"), ("clipboard", "emoji")] * 2):
+        first_frames(f, old, new, k, spawn_at=False)
+
+
 def emoji_same_twice(f: Flow):
     f.start()
     f.open("emoji")
@@ -549,7 +723,9 @@ SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
-    emoji_multi_classless, click_away_classless,
+    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms, tab_first_frame,
+    tab_first_frame_direct,
+    first_show_after_start,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
     menu_actions, menu_without_clipsync, right_click_menu,
 ]}

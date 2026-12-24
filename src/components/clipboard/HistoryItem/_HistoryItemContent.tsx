@@ -21,7 +21,9 @@ export function TextContent({
   return (
     <p
       className={clsx(
-        'text-sm break-words whitespace-pre-wrap',
+        // A long word without spaces breaks anywhere instead of pushing past the row; the
+        // clamp ends the last line with an ellipsis.
+        'text-sm whitespace-pre-wrap [overflow-wrap:anywhere]',
         effectiveCompact ? 'line-clamp-1' : 'line-clamp-3',
         isDark ? 'text-win11-text-primary' : 'text-win11Light-text-primary'
       )}

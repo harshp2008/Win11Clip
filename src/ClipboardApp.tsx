@@ -12,6 +12,7 @@ import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { useClipboardHistory } from './hooks/useClipboardHistory'
 import { useClipsyncFeed } from './hooks/useClipsyncFeed'
+import { usePickerPasteGuard } from './hooks/usePickerPasteGuard'
 import { TabBar, TabBarRef } from './components/TabBar'
 import { DragHandle } from './components/DragHandle'
 import { EmojiPicker } from './components/pickers/EmojiPicker'
@@ -97,6 +98,7 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
   const { history, isLoading, clearHistory, deleteItem, togglePin, pasteItem } =
     useClipboardHistory()
   const clipsync = useClipsyncFeed(settings.show_clipsync_activity)
+  const pickerNotice = usePickerPasteGuard()
   const sendToDevices = useCallback(
     (id: string) => invoke<string>('send_item_to_devices', { id }),
     []
@@ -232,6 +234,25 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
     }
   }, []) // Empty dependency array - listener is registered once
 
+  // The backend keeps the popup transparent after it is shown again, until a frame of the
+  // current tab has been painted (src-tauri/src/app/reveal.rs): otherwise the tab from before
+  // the hide shows for a moment. Two animation frames: the first runs before WebKit paints the
+  // frame, the second after it.
+  useEffect(() => {
+    const confirm = () => {
+      if (document.visibilityState !== 'visible') return
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => invoke('popup_painted').catch(() => {}))
+      )
+    }
+    document.addEventListener('visibilitychange', confirm)
+    const unlistenShown = listen('window-shown', confirm)
+    return () => {
+      document.removeEventListener('visibilitychange', confirm)
+      unlistenShown.then((unlisten) => unlisten())
+    }
+  }, [])
+
   // Handle tab change
   const handleTabChange = useCallback((tab: ActiveTab) => {
     setActiveTab(tab)
@@ -309,7 +330,7 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
   return (
     <div
       className={clsx(
-        'h-screen w-screen overflow-hidden flex flex-col select-none rounded-win11-lg border border-black/10 dark:border-white/10',
+        'relative h-screen w-screen overflow-hidden flex flex-col select-none rounded-win11-lg border border-black/10 dark:border-white/10',
         isDark ? 'glass-effect' : 'glass-effect-light',
         isDark ? 'bg-win11-acrylic-bg' : 'bg-win11Light-acrylic-bg',
         isDark ? 'text-win11-text-primary' : 'text-win11Light-text-primary'
@@ -332,16 +353,34 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
       {/* Scrollable content area */}
       <div
         ref={contentContainerRef}
+        // A new scroll box, with the theme in its own class, when the theme changes: WebKit
+        // keeps the scrollbar style it made the box with (index.css, scrollbar-dark).
+        key={isDark ? 'dark' : 'light'}
         className={clsx(
           'flex-1',
           // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
           activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
             ? 'overflow-hidden'
-            : 'overflow-y-auto scrollbar-win11'
+            : 'overflow-y-auto scrollbar-win11',
+          isDark && 'scrollbar-dark'
         )}
       >
         {renderContent()}
       </div>
+
+      {pickerNotice && (
+        <div
+          role="status"
+          className={clsx(
+            'absolute left-3 right-3 bottom-3 z-50 rounded-win11 px-3 py-2 text-xs shadow-lg',
+            isDark
+              ? 'bg-win11-bg-card text-win11-text-primary'
+              : 'bg-white text-win11Light-text-primary'
+          )}
+        >
+          {pickerNotice}
+        </div>
+      )}
     </div>
   )
 }

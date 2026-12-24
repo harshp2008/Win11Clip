@@ -59,7 +59,30 @@ pub fn log(event: &str, detail: &str) {
     if !enabled() {
         return;
     }
-    eprintln!("{}", format_line(elapsed_ms().unwrap_or(0), event, detail));
+    eprintln!(
+        "{} (mono={:.1} ms)",
+        format_line(elapsed_ms().unwrap_or(0), event, detail),
+        monotonic_ms()
+    );
+}
+
+/// CLOCK_MONOTONIC in milliseconds: the clock GNOME Shell's own timestamps use, so the lines
+/// can be lined up with the shell's (the GUI harness does).
+fn monotonic_ms() -> f64 {
+    #[cfg(unix)]
+    {
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: clock_gettime only writes the timespec it is given.
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+        ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1e6
+    }
+    #[cfg(not(unix))]
+    {
+        0.0
+    }
 }
 
 /// Formats one event line. Kept pure so the timing/text format is unit tested.

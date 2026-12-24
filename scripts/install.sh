@@ -1968,6 +1968,47 @@ main() {
     fi
 }
 
+# Logs out of the desktop session and nothing else. It used to fall back to
+# `pkill -KILL -u "$USER"`, which kills every process of the user (terminals, editors, agent
+# sessions, background jobs). Now: gnome-session-quit; else end only the current graphical
+# session with loginctl (XDG_SESSION_ID when it is a graphical session of this user, else the
+# user's active wayland or x11 session); else say how to log out by hand. Never kills processes.
+graphical_session_id() {
+    command -v loginctl >/dev/null 2>&1 || return 1
+    local id type user
+    if [ -n "${XDG_SESSION_ID:-}" ]; then
+        type=$(loginctl show-session "$XDG_SESSION_ID" -p Type --value 2>/dev/null)
+        user=$(loginctl show-session "$XDG_SESSION_ID" -p Name --value 2>/dev/null)
+        if [[ ( "$type" == wayland || "$type" == x11 ) && "$user" == "$USER" ]]; then
+            echo "$XDG_SESSION_ID"
+            return 0
+        fi
+    fi
+    # Not started from the desktop (ssh, a service): the user's active graphical session.
+    for id in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$USER" '$3 == u {print $1}'); do
+        type=$(loginctl show-session "$id" -p Type --value 2>/dev/null)
+        if [[ ( "$type" == wayland || "$type" == x11 ) &&
+              "$(loginctl show-session "$id" -p State --value 2>/dev/null)" == active ]]; then
+            echo "$id"
+            return 0
+        fi
+    done
+    return 1
+}
+
+end_desktop_session() {
+    if command -v gnome-session-quit >/dev/null 2>&1 &&
+        gnome-session-quit --logout --no-prompt 2>/dev/null; then
+        return 0
+    fi
+    local session
+    if session=$(graphical_session_id) && loginctl terminate-session "$session" 2>/dev/null; then
+        return 0
+    fi
+    echo -e "${C_YELLOW}[!] Could not log out automatically. Save your work, then log out from the system menu (top right, Power Off / Log Out) and log back in.${C_RESET}"
+    return 1
+}
+
 interactive_session_prompt() {
     local options=(
         "Log Out Now (Recommended)"
@@ -2046,7 +2087,7 @@ interactive_session_prompt() {
     case "$selected" in
         0)
             echo -e "${C_GREEN}[*] Logging out of GNOME session...${C_RESET}"
-            gnome-session-quit --logout --no-prompt 2>/dev/null || pkill -KILL -u "$USER"
+            end_desktop_session || true
             ;;
         1)
             echo -e "${C_GREEN}[*] Rebooting system...${C_RESET}"

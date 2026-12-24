@@ -12,6 +12,7 @@ import { HistorySmartActions } from '../HistorySmartActions'
 import { TextContent, ImageContent, Timestamp } from './_HistoryItemContent'
 import { getIconSize, getIconContainerClasses } from './_HistoryItemUtils'
 import { ItemMenu, type ItemMenuAction } from './_ItemMenu'
+import { anchorForButton, anchorForPointer, type MenuAnchor } from './menuPlacement'
 
 interface HistoryItemProps {
   item: ClipboardItem
@@ -53,7 +54,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
 ) {
   const [send, setSend] = useState<SendState>({ kind: 'idle' })
   // Where the "..." menu is open (window coordinates), or null.
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null)
   const internalRef = useRef<HTMLDivElement | null>(null)
 
   // Normalize forwarded ref and keep a local ref so we can safely call focus()
@@ -124,9 +125,10 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     { key: 'delete', label: 'Delete', danger: true, run: () => onDelete(item.id) },
   ]
 
+  // Below the "…" button, or above the whole row when there is no room below.
   const openMenuAtButton = useCallback((button: HTMLElement) => {
-    const r = button.getBoundingClientRect()
-    setMenuAt({ x: r.right - 200, y: r.bottom + 2 })
+    const row = internalRef.current?.getBoundingClientRect() ?? button.getBoundingClientRect()
+    setMenuAt(anchorForButton(button.getBoundingClientRect(), row, 200))
   }, [])
 
   const closeMenu = useCallback((refocusItem: boolean) => {
@@ -144,7 +146,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
   // Right-click opens the same menu at the pointer
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    setMenuAt({ x: e.clientX, y: e.clientY })
+    setMenuAt(anchorForPointer(e.clientX, e.clientY))
   }, [])
 
   // Apply an explicit visible ring for pinned+focused items so the ring shows
@@ -257,52 +259,55 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             </span>
           ) : null}
         </div>
-      </div>
 
-      {/* Hover controls: laid over the item's top right corner, so the text keeps its full
-          width (they used to sit in a column of their own that every row reserved). */}
-      <div
-        className={clsx(
-          'absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md',
-          'opacity-0 group-hover:opacity-100',
-          menuAt && 'opacity-100',
-          'transition-opacity duration-150'
-        )}
-        style={getCardBackgroundStyle(isDark, Math.max(secondaryOpacity, 0.9))}
-      >
-        {/* Smart Actions Buttons */}
-        <HistorySmartActions
-          linkAction={linkAction}
-          emailAction={emailAction}
-          isDark={isDark}
-          onActionClick={handleSmartAction}
-        />
-
-        <button
-          onPointerDown={handlePointerDownPreventDefault}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (menuAt) closeMenu(false)
-            else openMenuAtButton(e.currentTarget)
-          }}
+        {/* The controls' own column, kept on every row whether it is hovered or not, so the
+            text always ends before it (Harsh, 24 Dec: text ran under the "..." button and the
+            scrollbar). The buttons only show on hover or while the menu is open. */}
+        <div
           className={clsx(
-            'p-1.5 rounded-md transition-colors',
-            isDark
-              ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
-              : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
+            '-my-1.5 -mr-1.5 flex shrink-0 items-start gap-0.5',
+            'opacity-0 group-hover:opacity-100',
+            menuAt && 'opacity-100',
+            'transition-opacity duration-150'
           )}
-          title="More"
-          aria-label="More actions"
-          aria-haspopup="menu"
-          aria-expanded={menuAt !== null}
-          data-testid="item-more"
-          tabIndex={-1}
+          data-testid="item-controls"
         >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+          {/* Smart Actions Buttons */}
+          <HistorySmartActions
+            linkAction={linkAction}
+            emailAction={emailAction}
+            isDark={isDark}
+            onActionClick={handleSmartAction}
+          />
+
+          <button
+            onPointerDown={handlePointerDownPreventDefault}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (menuAt) closeMenu(false)
+              else openMenuAtButton(e.currentTarget)
+            }}
+            className={clsx(
+              'p-1.5 rounded-md transition-colors',
+              isDark
+                ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
+                : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
+            )}
+            title="More"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuAt !== null}
+            data-testid="item-more"
+            tabIndex={-1}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {menuAt && <ItemMenu at={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />}
+      {menuAt && (
+        <ItemMenu anchor={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />
+      )}
 
       {/* Pinned badge */}
       {item.pinned && (
