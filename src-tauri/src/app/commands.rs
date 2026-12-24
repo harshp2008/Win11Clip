@@ -349,13 +349,6 @@ pub(crate) fn set_window_always_on_top(app: AppHandle, always_on_top: bool) -> R
 }
 
 #[tauri::command]
-pub(crate) async fn finish_paste(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let _paste_guard = state.paste_gate.lock().await;
-    PasteHelper::execute_paste_pipeline(&app, false).await?;
-    Ok(())
-}
-
-#[tauri::command]
 pub(crate) async fn finish_setup(app: AppHandle) -> Result<(), String> {
     // 0. Register Adaptive Dock bypass state if installed or applicable
     win11clip_lib::adaptive_dock::register_bypass_if_applicable();

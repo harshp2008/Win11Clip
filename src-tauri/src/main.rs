@@ -520,7 +520,6 @@ fn main() {
             dismiss_clipsync_pending,
             send_item_to_devices,
             get_recent_emojis,
-            finish_paste,
             finish_setup, // Register the new command
             set_mouse_state,
             get_startup_tab,
