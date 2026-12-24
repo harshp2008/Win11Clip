@@ -1105,6 +1105,9 @@ fn claim_source(
     let mut feed = feed.lock();
     let shown_before = feed.view().pending.len();
     let source = feed.claim(kind, std::time::Instant::now());
+    if let Some(source) = &source {
+        println!("[clipsync] new {kind:?} item came from {}", source.device_id);
+    }
     if feed.view().pending.len() != shown_before {
         let _ = app.emit("clipsync-feed", feed.view());
     }

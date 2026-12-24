@@ -417,6 +417,9 @@ pub fn follow(
             continue;
         };
         let read_ok = read_stream(stream, &enabled, feed, &update);
+        if read_ok {
+            eprintln!("[clipsync] feed closed; trying again");
+        }
         if feed.lock().set_available(false) {
             update(feed.lock().view());
         }
@@ -486,6 +489,7 @@ fn read_stream(
                     }
                     got_snapshot = true;
                     f.set_available(true);
+                    eprintln!("[clipsync] feed connected");
                 }
                 let changed = f.apply(&text, Instant::now());
                 let ticked = f.tick(Instant::now());
