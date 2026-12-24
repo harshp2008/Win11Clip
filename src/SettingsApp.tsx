@@ -6,7 +6,7 @@ import { emit } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
 
 import type { UserSettings, CustomKaomoji, BooleanSettingKey, ThemeMode } from './types/clipboard'
-import { FeaturesSection } from './components/FeaturesSection'
+import { FeaturesSection } from './components/settings/FeaturesSection'
 import { Switch } from './components/Switch'
 import { useThemeMode } from './hooks/useThemeMode'
 import { DEFAULT_SETTINGS } from './utils/defaultSettings'

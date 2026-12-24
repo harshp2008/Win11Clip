@@ -1,6 +1,6 @@
 import { useRef, useCallback } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { CategoryPill } from '../CategoryPill'
+import { CategoryPill } from './CategoryPill'
 
 interface CategoryStripProps {
   categories: string[] | readonly string[]

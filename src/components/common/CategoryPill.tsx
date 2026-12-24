@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { clsx } from 'clsx'
-import { getTertiaryBackgroundStyle } from '../utils/themeUtils'
+import { getTertiaryBackgroundStyle } from '../../utils/themeUtils'
 
 export interface CategoryPillProps {
   category: string

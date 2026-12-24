@@ -2,15 +2,15 @@ import { useState, useCallback, memo, useRef } from 'react'
 import { Grid, useGridRef } from 'react-window'
 import { clsx } from 'clsx'
 import { Clock } from 'lucide-react'
-import { useEmojiPicker } from '../hooks/useEmojiPicker'
-import { SearchBar } from './common/SearchBar'
-import { SectionHeader } from './common/SectionHeader'
-import type { Emoji } from '../services/emojiService'
+import { useEmojiPicker } from '../../hooks/useEmojiPicker'
+import { SearchBar } from '../common/SearchBar'
+import { SectionHeader } from '../common/SectionHeader'
+import type { Emoji } from '../../services/emojiService'
 
-import { PickerLayout } from './common/PickerLayout'
-import { CategoryStrip } from './common/CategoryStrip'
-import { useResponsiveGrid } from '../hooks/useResponsiveGrid'
-import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation'
+import { PickerLayout } from '../common/PickerLayout'
+import { CategoryStrip } from '../common/CategoryStrip'
+import { useResponsiveGrid } from '../../hooks/useResponsiveGrid'
+import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
 
 /** Size of each emoji cell */
 const CELL_SIZE = 40

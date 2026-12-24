@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
-import { Switch } from './Switch'
-import type { UserSettings, BooleanSettingKey } from '../types/clipboard'
+import { Switch } from '../Switch'
+import type { UserSettings, BooleanSettingKey } from '../../types/clipboard'
 
 const FEATURES = [
   {

@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
 import { ExternalLink, Mail } from 'lucide-react'
-import type { SmartAction } from '../services/smartActionService'
+import type { SmartAction } from '../../services/smartActionService'
 
 export function HistorySmartActions({
   linkAction,

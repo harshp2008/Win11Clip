@@ -1,15 +1,15 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { clsx } from 'clsx'
 import { invoke } from '@tauri-apps/api/core'
-import { KAOMOJI_CATEGORIES, getKaomojis } from '../services/kaomojiService'
-import { SearchBar } from './common/SearchBar'
-import type { CustomKaomoji } from '../types/clipboard'
+import { KAOMOJI_CATEGORIES, getKaomojis } from '../../services/kaomojiService'
+import { SearchBar } from '../common/SearchBar'
+import type { CustomKaomoji } from '../../types/clipboard'
 
-import { PickerLayout } from './common/PickerLayout'
-import { CategoryStrip } from './common/CategoryStrip'
-import { useResponsiveGrid } from '../hooks/useResponsiveGrid'
-import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation'
-import { isShiftHeld } from '../utils/shiftState'
+import { PickerLayout } from '../common/PickerLayout'
+import { CategoryStrip } from '../common/CategoryStrip'
+import { useResponsiveGrid } from '../../hooks/useResponsiveGrid'
+import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
+import { isShiftHeld } from '../../utils/shiftState'
 
 interface KaomojiPickerProps {
   /** The popup stays open after a paste (the keep-open setting). */

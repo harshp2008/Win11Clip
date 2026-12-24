@@ -2,15 +2,15 @@ import { useState, useCallback, memo, useRef } from 'react'
 import { Grid, useGridRef } from 'react-window'
 import { clsx } from 'clsx'
 import { Clock } from 'lucide-react'
-import { useSymbolPicker } from '../hooks/useSymbolPicker'
-import { SearchBar } from './common/SearchBar'
-import { SectionHeader } from './common/SectionHeader'
-import type { SymbolItem } from '../services/symbolService'
+import { useSymbolPicker } from '../../hooks/useSymbolPicker'
+import { SearchBar } from '../common/SearchBar'
+import { SectionHeader } from '../common/SectionHeader'
+import type { SymbolItem } from '../../services/symbolService'
 
-import { PickerLayout } from './common/PickerLayout'
-import { CategoryStrip } from './common/CategoryStrip'
-import { useResponsiveGrid } from '../hooks/useResponsiveGrid'
-import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation'
+import { PickerLayout } from '../common/PickerLayout'
+import { CategoryStrip } from '../common/CategoryStrip'
+import { useResponsiveGrid } from '../../hooks/useResponsiveGrid'
+import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
 
 /** Size of each symbol cell */
 const CELL_SIZE = 40

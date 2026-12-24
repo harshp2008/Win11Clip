@@ -1604,7 +1604,7 @@ configure_gnome_shortcuts() {
     done
 
     # The keys GNOME stores the three shortcuts under. They are not shown anywhere and keep the names
-    # they had before the rename (the app uses the same ones, see SHORTCUTS in shortcut_manager.rs), so
+    # they had before the rename (the app uses the same ones, see SHORTCUTS in shortcut_manager/entries.rs), so
     # an entry from an earlier install is overwritten in place instead of being left next to a new one.
     local default_cb_path="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/win11-clipboard-history/"
     local default_alt_path="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/win11-clipboard-history-alt/"

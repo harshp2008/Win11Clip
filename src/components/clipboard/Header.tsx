@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import { LayoutList } from 'lucide-react'
-import { getTertiaryBackgroundStyle } from '../utils/themeUtils'
+import { getTertiaryBackgroundStyle } from '../../utils/themeUtils'
 
 interface HeaderProps {
   title?: string

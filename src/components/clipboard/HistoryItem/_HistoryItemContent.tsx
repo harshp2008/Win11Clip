@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
-import type { ClipboardItem, ItemSource } from '../../types/clipboard'
-import { deviceColor } from '../../utils/deviceColors'
+import type { ClipboardItem, ItemSource } from '../../../types/clipboard'
+import { deviceColor } from '../../../utils/deviceColors'
 
 export function TextContent({
   item,

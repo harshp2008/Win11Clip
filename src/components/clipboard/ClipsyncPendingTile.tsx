@@ -1,8 +1,8 @@
 import { clsx } from 'clsx'
 import { Image as ImageIcon, X, AlertTriangle } from 'lucide-react'
-import type { ClipsyncPending } from '../types/clipboard'
-import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../utils/themeUtils'
-import { deviceColor, formatBytes } from '../utils/deviceColors'
+import type { ClipsyncPending } from '../../types/clipboard'
+import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../../utils/themeUtils'
+import { deviceColor, formatBytes } from '../../utils/deviceColors'
 
 /**
  * Holds the place of an image clipsync is still receiving from another device. The real item

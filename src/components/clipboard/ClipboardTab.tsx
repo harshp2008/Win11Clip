@@ -3,14 +3,14 @@ import { listen } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
 import { Pin, History, ChevronDown } from 'lucide-react'
 
-import type { ClipboardItem, ClipsyncView, UserSettings } from '../types/clipboard'
-import type { TabBarRef } from './TabBar'
+import type { ClipboardItem, ClipsyncView, UserSettings } from '../../types/clipboard'
+import type { TabBarRef } from '../TabBar'
 import { Header } from './Header'
-import { SearchBar } from './common/SearchBar'
+import { SearchBar } from '../common/SearchBar'
 import { EmptyState } from './EmptyState'
 import { HistoryItem } from './HistoryItem'
 import { ClipsyncPendingTile } from './ClipsyncPendingTile'
-import { useHistoryKeyboardNavigation } from '../hooks/useHistoryKeyboardNavigation'
+import { useHistoryKeyboardNavigation } from '../../hooks/useHistoryKeyboardNavigation'
 
 /** Sent when the shortcut switches an open popup to this tab: focus the first item. */
 export const FOCUS_FIRST_ITEM_EVENT = 'w11c-focus-first-item'
