@@ -14,7 +14,7 @@ import sys
 import time
 import traceback
 
-from harness import CONFIG, DATA, OUT, SANDBOX, Session
+from harness import CONFIG, DATA, HERE, OUT, SANDBOX, Session, wait_for
 
 # Popup layout (offsets from the popup's top left corner, 360x480 window).
 TABS = {"clipboard": (35, 43), "symbols": (82, 43), "emoji": (127, 43), "kaomoji": (173, 43)}
@@ -40,6 +40,15 @@ HISTORY = [
     {"id": "id-img", "content": {"type": "Image", "data": {"base64": PNG, "width": 8, "height": 6}},
      "timestamp": "2026-12-24T07:00:00Z", "pinned": False, "preview": "Image (8x6) #1"},
 ]
+
+# A copy of Harsh's user_settings.json of 2026-12-24 (no keep_open key: an older file).
+HARSH_SETTINGS = {
+    "theme_mode": "system", "dark_background_opacity": 0.7, "light_background_opacity": 0.7,
+    "enable_dynamic_tray_icon": True, "enable_smart_actions": True, "enable_ui_polish": True,
+    "max_history_size": 50, "auto_delete_interval": 0, "auto_delete_unit": "hours",
+    "custom_kaomojis": [], "ui_scale": 1.0, "always_on_top": True,
+    "close_on_typing_when_unfocused": True, "start_at_login": True,
+}
 
 FAKE_CLIPSYNC = f"""#!/bin/sh
 echo "$(date +%s.%N) $*" >> {OUT}/clipsync.log
@@ -81,6 +90,12 @@ class Flow:
         self.s.start_app("--background", history=HISTORY, settings=settings or {})
         time.sleep(3.5)
         self.toasts0 = len(self.s.toasts())
+
+    def classless(self):
+        """A window with no class and no title, as UScreen's evdi_helper has (Win11Clip B32)."""
+        self.s.spawn("classless", [sys.executable, str(HERE / "classless.py")])
+        wait_for(lambda: any(w["cls"] is None and w["title"] is None for w in self.s.windows()),
+                 10, "the class-less window")
 
     def open(self, tab):
         popup = self.s.open_tab(tab)
@@ -200,6 +215,20 @@ def click_away(f: Flow):
     f.check("clicking another window closes the popup", f.wait_hidden())
 
 
+def click_away_classless(f: Flow):
+    """B30's check also needs the window list: with a class-less window on screen (B32)."""
+    f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    popup = f.open("clipboard")
+    f.check("popup opens focused", popup and popup["focus"], popup)
+    f.check("popup is kept above", (f.s.popup() or {}).get("above"), f.s.popup())
+    x, y = f.at(180, 300)
+    f.s.move(x, y)
+    time.sleep(0.3)
+    f.t.focus()
+    f.check("clicking another window closes the popup", f.wait_hidden())
+
+
 def drag_handle(f: Flow):
     """Dragging the popup by its handle moves it and does not close it (upstream #12)."""
     f.start()
@@ -255,6 +284,18 @@ def emoji_single(f: Flow):
 def emoji_multi(f: Flow):
     """The bug: several emojis in a row, the window stays open."""
     f.start()
+    three_emojis(f)
+
+
+def emoji_multi_classless(f: Flow):
+    """Harsh's desktop: a window without class or title on screen, his settings file (B32)."""
+    f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    three_emojis(f)
+    f.check("the app could read the window list", "JSON parse error" not in f.s.app_log())
+
+
+def three_emojis(f: Flow):
     f.open("emoji")
     want = ""
     for col in range(3):
@@ -356,6 +397,7 @@ SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
+    emoji_multi_classless, click_away_classless,
 ]}
 
 

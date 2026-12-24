@@ -327,17 +327,30 @@ const WC_CLIPBOARD_WM_CLASS: &str = crate::app_id::LEGACY_COMMAND_NAME;
 
 /// Minimal window descriptor parsed from the JSON returned by
 /// `org.gnome.Shell.Extensions.Windows.List`.
+///
+/// window-calls reports `null` for what Mutter does not know, such as the class and title of
+/// an override-redirect X window (UScreen's `evdi_helper` has one). `#[serde(default)]` alone
+/// only covers a missing field, so `null` is read as the default too (Win11Clip B32).
 #[derive(serde::Deserialize, Debug)]
 struct WcWindow {
     id: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pid: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     wm_class: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     focus: bool,
+}
+
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de> + Default,
+{
+    use serde::Deserialize;
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 impl WcWindow {
@@ -411,13 +424,29 @@ fn wc_call_list() -> Result<Vec<WcWindow>, String> {
 
     // The response is a GLib variant: ('[{"id":123,...}]',)\n
     // Extract the JSON array between the first '[' and the last ']'.
-    let raw = String::from_utf8_lossy(&output.stdout);
+    parse_window_list(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Parses window-calls' `List` answer, a GLib variant around a JSON array:
+/// `('[{"id":123,...}]',)`.
+fn parse_window_list(raw: &str) -> Result<Vec<WcWindow>, String> {
     let start = raw.find('[').ok_or("No '[' in List response")?;
     let end = raw.rfind(']').ok_or("No ']' in List response")?;
     let json = &raw[start..=end];
 
-    serde_json::from_str::<Vec<WcWindow>>(json)
-        .map_err(|e| format!("JSON parse error: {} — raw: {}", e, json))
+    // Window by window: one the app cannot read is skipped, it does not hide the others.
+    let entries = serde_json::from_str::<Vec<serde_json::Value>>(json)
+        .map_err(|e| format!("JSON parse error: {} — raw: {}", e, json))?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|entry| match serde_json::from_value::<WcWindow>(entry) {
+            Ok(window) => Some(window),
+            Err(e) => {
+                eprintln!("[FocusManager] skipping a window in List: {e}");
+                None
+            }
+        })
+        .collect())
 }
 
 /// Call a `window-calls` method that takes a single u32 window-ID argument.
@@ -748,6 +777,41 @@ mod is_clipboard_tests {
         assert!(!window("firefox", "Mozilla Firefox").is_clipboard());
         // The product name inside another window's title does not make it the popup.
         assert!(!window("firefox", "harshp2008/Win11Clip - GitHub").is_clipboard());
+    }
+
+    /// The shape of `List` on Harsh's desktop on 2026-12-24 (titles shortened): UScreen's
+    /// `evdi_helper` has an override-redirect X window whose class and title are `null`.
+    /// Win11Clip B32: one such window made the whole list unreadable, so the keep-open paste
+    /// found no popup and fell back to paste-and-close.
+    const LIST_WITH_A_CLASSLESS_WINDOW: &str = r#"('[{"in_current_workspace":true,"workspace":0,"wm_class":"com.anthropic.Claude","wm_class_instance":"com.anthropic.Claude","title":"New session","pid":3797,"id":3361265562,"frame_type":0,"window_type":0,"focus":false,"fullscreen":false},{"in_current_workspace":true,"workspace":0,"wm_class":"google-chrome","wm_class_instance":"google-chrome","title":"Inbox - Google Chrome","pid":1538221,"id":3361265548,"frame_type":0,"window_type":0,"focus":true,"fullscreen":false},{"in_current_workspace":true,"workspace":0,"wm_class":"io.github.harshp2008.win11clip","wm_class_instance":"win11clip-bin","title":"Win11Clip","pid":1529071,"id":3361265600,"frame_type":0,"window_type":0,"focus":false,"fullscreen":false},{"in_current_workspace":true,"workspace":-1,"wm_class":null,"wm_class_instance":null,"title":null,"pid":9100,"id":3361265538,"frame_type":7,"window_type":15,"focus":false,"fullscreen":false}]',)"#;
+
+    #[test]
+    fn a_window_without_class_or_title_does_not_hide_the_others() {
+        let windows = super::parse_window_list(LIST_WITH_A_CLASSLESS_WINDOW)
+            .expect("the list parses although one window has a null class and title");
+        assert_eq!(windows.len(), 4);
+        let focused: Vec<u64> = windows.iter().filter(|w| w.focus).map(|w| w.id).collect();
+        assert_eq!(focused, vec![3361265548]);
+        let popup: Vec<u64> = windows
+            .iter()
+            .filter(|w| w.is_clipboard())
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(popup, vec![3361265600]);
+        let classless = windows.iter().find(|w| w.pid == 9100).unwrap();
+        assert_eq!(classless.wm_class, "");
+        assert_eq!(classless.title, "");
+        assert!(!classless.is_clipboard());
+    }
+
+    #[test]
+    fn one_unreadable_window_is_skipped_not_the_whole_list() {
+        // A window whose id is not a number cannot be used; the others still are.
+        let raw = r#"('[{"id":"x","wm_class":"a"},{"id":7,"wm_class":"gedit","title":"t","focus":true}]',)"#;
+        let windows = super::parse_window_list(raw).unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, 7);
+        assert!(super::parse_window_list("('not a list',)").is_err());
     }
 
     #[test]

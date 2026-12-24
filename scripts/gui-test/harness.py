@@ -29,6 +29,8 @@ EXTENSIONS = [
     "win11-clipboard-bridge@harshp2008.github.com",
     "spawn-at@harsh.local",
 ]
+# run.sh's W11C_EXTRA_EXTENSIONS: more of a real desktop's extensions, also enabled.
+EXTENSIONS += [e for e in os.environ.get("W11C_EXTRA_EXTENSIONS", "").split() if e not in EXTENSIONS]
 EVENT = struct.Struct("llHHi")
 
 

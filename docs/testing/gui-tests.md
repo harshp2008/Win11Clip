@@ -10,6 +10,14 @@ scripts/gui-test/run.sh flows.py emoji_multi:5      # one scenario five times
 scripts/gui-test/run.sh --binary /path/to/win11clip-bin --keep flows.py text_click
 ```
 
+To come closer to a real desktop, `W11C_EXTRA_EXTENSIONS="uuid ..."` enables more extensions in
+the nested shell (copied from yours, never changed); `W11C_EXTRA_EXTENSIONS=enabled` takes every
+extension enabled on your desktop now:
+
+```bash
+W11C_EXTRA_EXTENSIONS=enabled scripts/gui-test/run.sh flows.py emoji_multi_classless
+```
+
 The exit code is 0 only when every scenario passed. `--keep` keeps the sandbox folder (logs,
 screenshots, `out/results.json`) and prints its path.
 
@@ -53,6 +61,8 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `emoji_then_history` | a history paste after emojis still closes the popup |
 | `emoji_setting_off` | with "Keep the picker open" off, a pick closes the popup as before |
 | `reopen_after_keep_open` | after an emoji session, Super+V again opens, pastes and closes normally |
+| `emoji_multi_classless` | `emoji_multi` with a window that has no class and no title on screen (`classless.py`, like UScreen's `evdi_helper`) and a copy of Harsh's settings file (Win11Clip B32) |
+| `click_away_classless` | the popup opens focused and kept above, and click-away closes it, with that window on screen (B32) |
 
 ## What it does not cover
 

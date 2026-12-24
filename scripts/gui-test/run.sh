@@ -50,6 +50,15 @@ for id in window-calls@domandoman.xyz spawn-at@harsh.local; do
     [[ -d "$root/$id" ]] && { cp -r "$root/$id" "$ext/"; break; }
   done
 done
+# W11C_EXTRA_EXTENSIONS="uuid ...": more extensions to enable, to come closer to a real desktop
+# (copies again; the ones in /usr/share are visible read-only anyway). "enabled" means every
+# extension enabled on this desktop now.
+extra="${W11C_EXTRA_EXTENSIONS:-}"
+[[ "$extra" == enabled ]] && extra="$(gnome-extensions list --enabled 2>/dev/null | tr '\n' ' ')"
+for id in $extra; do
+  [[ -d "$ext/$id" ]] && continue
+  [[ -d "$HOME/.local/share/gnome-shell/extensions/$id" ]] && cp -r "$HOME/.local/share/gnome-shell/extensions/$id" "$ext/"
+done
 spawn_at="$(command -v spawn-at || true)"
 [[ -n "$spawn_at" ]] && cp "$(realpath "$spawn_at")" "$sandbox/bin/spawn-at.real"
 cp "$binary" "$sandbox/bin/win11clip-bin"
@@ -63,7 +72,7 @@ env_args=(
   --setenv XDG_DATA_HOME "$home/.local/share"
   --setenv XDG_SESSION_TYPE wayland --setenv XDG_CURRENT_DESKTOP GNOME
   --setenv NO_AT_BRIDGE 1
-  --setenv W11C_SANDBOX "$sandbox"
+  --setenv W11C_SANDBOX "$sandbox" --setenv W11C_EXTRA_EXTENSIONS "$extra"
   --setenv W11C_TEST_UINPUT_SOCKET "$sandbox/uinput.sock"
   --setenv PYTHONPATH "$here" --setenv PYTHONDONTWRITEBYTECODE 1
 )
