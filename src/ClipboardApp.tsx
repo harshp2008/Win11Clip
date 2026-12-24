@@ -32,7 +32,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   custom_kaomojis: [],
   ui_scale: 1,
   always_on_top: true,
-  close_on_typing_when_unfocused: true,
   keep_open_after_picker_paste: true,
   start_at_login: null,
   tell_clipsync_about_pastes: true,

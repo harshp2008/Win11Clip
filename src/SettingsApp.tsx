@@ -28,7 +28,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   auto_delete_interval: 0,
   auto_delete_unit: 'hours',
   always_on_top: true,
-  close_on_typing_when_unfocused: true,
   keep_open_after_picker_paste: true,
   start_at_login: null,
   tell_clipsync_about_pastes: true,
@@ -693,24 +692,6 @@ function SettingsApp() {
                     alwaysOnTop: !settings.always_on_top,
                   }).catch(console.error)
                 }}
-                isDark={isDark}
-              />
-            </div>
-          </div>
-
-          <div
-            className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-medium">Close on Background Typing</div>
-                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
-                  Hide the window when typing in another app while the clipboard is visible.
-                </div>
-              </div>
-              <Switch
-                checked={settings.close_on_typing_when_unfocused}
-                onChange={() => handleToggle('close_on_typing_when_unfocused')}
                 isDark={isDark}
               />
             </div>

@@ -109,8 +109,6 @@ export interface UserSettings {
   ui_scale: number
   /** Keep the clipboard window floating above other windows while open. */
   always_on_top: boolean
-  /** Hide the window when the user types in another app while it is visible. */
-  close_on_typing_when_unfocused: boolean
   /** Pasting from the emoji, symbol or kaomoji picker keeps the popup open (Wayland). */
   keep_open_after_picker_paste: boolean
   /** The remembered "Start at login" choice; null until the user chooses (counts as on). */

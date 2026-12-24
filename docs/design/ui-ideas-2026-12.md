@@ -59,8 +59,8 @@ the tray or the settings window instead.
 
 - **Light theme pass** for the new tile and tag: they use the theme tokens, but every
   screenshot above is dark; check `theme_mode: light` before a release.
-- **"Close on Background Typing" does nothing** (Win11Clip B29): the setting is saved but read
-  nowhere. Either implement it or take it out of Settings.
+- ~~**"Close on Background Typing" does nothing** (Win11Clip B29)~~: removed from Settings on
+  2026-12-24 at Harsh's request.
 - **Ctrl+Enter is only in the button's tooltip.** If Send to devices gets used, add it to the
   footer hint line next to "Hold Shift to paste in terminal" while clipsync runs.
 - **Settings grouping:** the three clipsync rows (ignore-next, command path, activity) could sit

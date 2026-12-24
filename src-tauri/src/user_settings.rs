@@ -60,11 +60,9 @@ pub struct UserSettings {
     #[serde(default = "default_true")]
     pub always_on_top: bool,
 
-    /// When true (default), the window is hidden when the user types in another
-    /// application while the clipboard panel is visible but unfocused.
-    #[serde(default = "default_true")]
-    pub close_on_typing_when_unfocused: bool,
-
+    // `close_on_typing_when_unfocused` ("Close on Background Typing") was removed on
+    // 2026-12-24: nothing ever read it (Win11Clip B29). Files that still have the key load as
+    // before (serde ignores unknown keys) and lose it on the next save.
     /// When true (default), pasting from the emoji, symbol or kaomoji picker keeps the popup
     /// open, so several can be placed in a row (Wayland with window-calls; elsewhere the popup
     /// closes as before). History pastes always close the popup.
@@ -135,7 +133,6 @@ impl Default for UserSettings {
             custom_kaomojis: Vec::new(),
             ui_scale: default_ui_scale(),
             always_on_top: true,
-            close_on_typing_when_unfocused: true,
             keep_open_after_picker_paste: true,
             start_at_login: None,
             tell_clipsync_about_pastes: true,
@@ -331,6 +328,31 @@ mod tests {
             .remove("show_clipsync_activity");
         let old: UserSettings = serde_json::from_value(file).unwrap();
         assert!(old.show_clipsync_activity);
+    }
+
+    #[test]
+    fn a_file_with_the_removed_close_on_typing_key_still_loads() {
+        // Harsh's file of 2026-12-24, with "Close on Background Typing" (Win11Clip B29).
+        let temp = TempDir::new();
+        let dir = temp.0.clone();
+        fs::write(
+            dir.join(USER_SETTINGS_FILE),
+            r#"{"theme_mode":"system","dark_background_opacity":0.7,"light_background_opacity":0.7,
+            "enable_dynamic_tray_icon":true,"enable_smart_actions":true,"enable_ui_polish":true,
+            "max_history_size":50,"auto_delete_interval":0,"auto_delete_unit":"hours",
+            "custom_kaomojis":[],"ui_scale":1.0,"always_on_top":true,
+            "close_on_typing_when_unfocused":false,"start_at_login":true}"#,
+        )
+        .unwrap();
+        let manager = temp.manager();
+        let loaded = manager.load();
+        // Not the defaults: the file's own values were read.
+        assert_eq!(loaded.max_history_size, 50);
+        assert_eq!(loaded.start_at_login, Some(true));
+        assert!(loaded.keep_open_after_picker_paste);
+        manager.save(&loaded).unwrap();
+        let saved = fs::read_to_string(dir.join(USER_SETTINGS_FILE)).unwrap();
+        assert!(!saved.contains("close_on_typing"), "{saved}");
     }
 
     #[test]

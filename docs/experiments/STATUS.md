@@ -52,6 +52,6 @@ other things.
 | B26 | open | `deploy_extension.sh` copies to a different path than the one in use |
 | B27 | open | `test_is_adaptive_dock_installed` depends on the machine |
 | B28 | fixed in `bb36abb`, not installed | Super+V while a picker is open: Enter does not paste the first item |
-| B29 | open | Setting "Close on Background Typing" is read nowhere (does nothing) |
+| B29 | closed: removed at Harsh's request (2026-12-24, this branch) | Setting "Close on Background Typing" was read nowhere (did nothing) |
 | B30 | fixed in `c32934f`, not installed | Clicking another window does not close the popup once the pointer was over it |
 | B31 | fixed in `ce835f1` for Send to devices | Without a clipboard manager (bare X11) an item Win11Clip writes is gone when its arboard handle drops; GNOME is not affected. Paste itself not changed |
