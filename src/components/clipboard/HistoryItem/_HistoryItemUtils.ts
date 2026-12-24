@@ -1,3 +1,6 @@
+/**
+ * Class names shared by the history row's parts (icon sizes, compact or not).
+ */
 import { clsx } from 'clsx'
 
 export function getIconSize(effectiveCompact: boolean) {

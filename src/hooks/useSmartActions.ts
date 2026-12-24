@@ -1,3 +1,6 @@
+/**
+ * The smart actions (open link, compose email) of one history item, and running them.
+ */
 import { useMemo, useCallback } from 'react'
 import type { MouseEvent } from 'react'
 import { smartActionService } from '../services/smartActionService'

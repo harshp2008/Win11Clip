@@ -1,3 +1,6 @@
+/**
+ * The kaomoji list (src/data/kaomojis.json), its categories and search.
+ */
 import type { Kaomoji } from '../types/clipboard'
 
 import kaomojisData from '../data/kaomojis.json'

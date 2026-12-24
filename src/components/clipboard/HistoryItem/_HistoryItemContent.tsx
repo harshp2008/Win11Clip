@@ -1,3 +1,6 @@
+/**
+ * What a history row shows: the text, the image preview and the time.
+ */
 import { clsx } from 'clsx'
 import type { ClipboardItem, ItemSource } from '../../../types/clipboard'
 import { deviceColor } from '../../../utils/deviceColors'

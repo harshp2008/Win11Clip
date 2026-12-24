@@ -1,3 +1,8 @@
+/**
+ * The popup (window `main`): loads settings, applies theme, opacity and zoom, and shows the
+ * tab bar with the clipboard, emoji, kaomoji or symbol tab. Listens for `switch-tab` from
+ * the backend when a shortcut opens a tab while the popup runs.
+ */
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { clsx } from 'clsx'

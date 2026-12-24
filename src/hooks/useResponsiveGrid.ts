@@ -1,3 +1,6 @@
+/**
+ * Measures a picker's container so its grid can pick a column count and size.
+ */
 import { useState, useRef, useLayoutEffect } from 'react'
 
 export function useResponsiveGrid() {

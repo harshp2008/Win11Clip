@@ -1,3 +1,7 @@
+/**
+ * The clipboard tab: search, the pinned and recent history lists, clipsync's incoming-image
+ * tiles, keyboard selection, and the footer hints.
+ */
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'

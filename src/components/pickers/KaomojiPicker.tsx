@@ -1,3 +1,6 @@
+/**
+ * The kaomoji tab, including the user's own kaomojis from Settings.
+ */
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { clsx } from 'clsx'
 import { invoke } from '@tauri-apps/api/core'

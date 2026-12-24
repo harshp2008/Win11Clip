@@ -1,3 +1,6 @@
+/**
+ * Settings card with the feature switches: Smart Actions and UI Polish.
+ */
 import { clsx } from 'clsx'
 import { Switch } from '../Switch'
 import type { UserSettings, BooleanSettingKey } from '../../types/clipboard'

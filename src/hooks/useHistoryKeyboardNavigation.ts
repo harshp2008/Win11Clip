@@ -1,3 +1,7 @@
+/**
+ * Arrow keys, Enter and Ctrl+Enter in the clipboard tab's list, and moving between the list,
+ * the search field and the tab bar.
+ */
 import { useEffect } from 'react'
 import type { MutableRefObject, RefObject } from 'react'
 import type { ActiveTab } from '../types/clipboard'

@@ -1,3 +1,7 @@
+/**
+ * The emoji tab: search, categories, recently used and the emoji grid. A pick pastes, and
+ * the popup stays open when "Keep the picker open" is on.
+ */
 import { useState, useCallback, memo, useRef } from 'react'
 import { Grid, useGridRef } from 'react-window'
 import { clsx } from 'clsx'

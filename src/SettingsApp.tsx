@@ -1,3 +1,7 @@
+/**
+ * The Settings window (window `settings`): every option of UserSettings, saved through
+ * `set_user_settings`; the backend then sends `app-settings-changed` to every window.
+ */
 import { useState, useEffect, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow, Window } from '@tauri-apps/api/window'

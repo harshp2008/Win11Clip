@@ -1,3 +1,6 @@
+/**
+ * Finds links, e-mail addresses and colours in a text item and builds its smart actions.
+ */
 import { open } from '@tauri-apps/plugin-shell'
 
 export type SmartActionType = 'open-link' | 'compose-email' | 'color-preview'

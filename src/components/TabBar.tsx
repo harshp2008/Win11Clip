@@ -1,3 +1,6 @@
+/**
+ * The popup's tab row (Clipboard, Symbols, Emoji, Kaomoji), with arrow-key focus.
+ */
 import { forwardRef, useRef, useImperativeHandle, useCallback, useState } from 'react'
 import { clsx } from 'clsx'
 import { ClipboardList, Smile, Type, Omega } from 'lucide-react'

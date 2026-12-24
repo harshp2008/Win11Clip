@@ -1,3 +1,6 @@
+/**
+ * A small section title inside a picker, such as "Recently used".
+ */
 import { type ReactNode } from 'react'
 import { clsx } from 'clsx'
 

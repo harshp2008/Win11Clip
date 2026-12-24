@@ -1,3 +1,6 @@
+/**
+ * The Setup Wizard window: shows SetupWizard and calls `finish_setup` when it is done.
+ */
 import { SetupWizard } from './components/SetupWizard'
 import './index.css'
 import { invoke } from '@tauri-apps/api/core'

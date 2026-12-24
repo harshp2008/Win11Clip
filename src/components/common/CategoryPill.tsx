@@ -1,3 +1,6 @@
+/**
+ * One category button of a picker's category strip.
+ */
 import { memo } from 'react'
 import { clsx } from 'clsx'
 import { getTertiaryBackgroundStyle } from '../../utils/themeUtils'

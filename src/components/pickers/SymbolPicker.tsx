@@ -1,3 +1,6 @@
+/**
+ * The symbols tab: search, categories, recently used and the symbol grid.
+ */
 import { useState, useCallback, memo, useRef } from 'react'
 import { Grid, useGridRef } from 'react-window'
 import { clsx } from 'clsx'

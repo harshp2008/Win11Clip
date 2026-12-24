@@ -1,3 +1,6 @@
+/**
+ * The grab bar at the top of the popup: dragging it moves the window.
+ */
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { X } from 'lucide-react'
 import { clsx } from 'clsx'

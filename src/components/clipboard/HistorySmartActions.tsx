@@ -1,3 +1,6 @@
+/**
+ * The open-link and compose-email buttons a history row shows for a URL or address.
+ */
 import { clsx } from 'clsx'
 import { ExternalLink, Mail } from 'lucide-react'
 import type { SmartAction } from '../../services/smartActionService'

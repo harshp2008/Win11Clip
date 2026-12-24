@@ -1,3 +1,6 @@
+/**
+ * The clipboard tab's title row: item count, compact-view toggle and "Clear all".
+ */
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import { LayoutList } from 'lucide-react'

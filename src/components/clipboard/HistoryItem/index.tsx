@@ -1,3 +1,7 @@
+/**
+ * One history row: click pastes, Shift+click pastes into a terminal, Ctrl+click sends to
+ * devices (when clipsync runs), right-click or "…" opens the item menu.
+ */
 import { useCallback, forwardRef, useRef, useState } from 'react'
 import { clsx } from 'clsx'
 import { MoreHorizontal, Image as ImageIcon, Type } from 'lucide-react'

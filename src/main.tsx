@@ -1,3 +1,7 @@
+/**
+ * Entry point of every window: renders the popup, Settings or the Setup Wizard by the
+ * Tauri window label (main, settings, setup), and starts Shift tracking for Shift+click paste.
+ */
 import React, { useState, useEffect } from 'react'
 import ReactDOM from 'react-dom/client'
 import { getCurrentWindow, getAllWindows } from '@tauri-apps/api/window'

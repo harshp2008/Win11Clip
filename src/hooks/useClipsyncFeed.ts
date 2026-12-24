@@ -1,3 +1,6 @@
+/**
+ * Keeps clipsync's status (devices, incoming images) up to date for the popup.
+ */
 import { useState, useEffect, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'

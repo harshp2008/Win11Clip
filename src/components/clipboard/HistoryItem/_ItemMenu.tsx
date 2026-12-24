@@ -1,3 +1,6 @@
+/**
+ * The history row's menu (Pin, Send to devices, Delete), opened from "…" or right-click.
+ */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'

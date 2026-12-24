@@ -1,3 +1,6 @@
+/**
+ * Opacity steps and background styles derived from the background-opacity settings.
+ */
 export function calculateSecondaryOpacity(baseOpacity: number): number {
   if (baseOpacity < 0) {
     return 0.2
