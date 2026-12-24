@@ -1,9 +1,10 @@
 # Status
 
-Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md) and
-[2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md).
-Bug numbers here follow the paste-diagnosis brief; clipsync's own list uses B20 for
-something else.
+Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
+[2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
+[2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md).
+Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
+other things.
 
 ## DONE
 
@@ -13,11 +14,21 @@ something else.
 - [x] B21 marker feasibility researched (not implemented)
 - [x] Run `clipsync ignore-next` before every paste, with a setting (`d58d33c`). Checked with a
       real clipboard and phone through the code path, not from the installed app
+- [x] 2026-12-24, branch `feat/emoji-clipsync` (not installed): the emoji, symbol and kaomoji
+      pickers stay open after a paste (setting "Keep the picker open"); B24, B25, B28, B30
+      fixed; nested GNOME Shell GUI harness with 17 paste-flow scenarios
+- [x] 2026-12-24, same branch: clipsync status feed: image placeholder with failure state,
+      the device each item came from, Send to devices (setting "Show clipsync activity");
+      live check against a throwaway clipsync group (20 checks); B31 fixed
 
 ## TO-DO
 
-- [ ] Install the new build and try it (steps in the records): terminal paste, and that pasting
-      an older item does not reach the phone. Neither seen yet in the installed app
+- [ ] Install the 2026-12-24 build after looking at it (`scripts/install-test-build.sh`,
+      [docs/install-test-build.md](../install-test-build.md)) and try: several emojis in a row,
+      Super+V while a picker is open then Enter, clicking another window, Send to devices, an
+      image from the phone
+- [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
+      2026-12-24 record), so placeholders show for devices that confirm delivery
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
 - [ ] Delete the test entries from your clipboard history
 - [ ] If a paste still fails: note the target app, text or image, and run
@@ -26,8 +37,7 @@ something else.
 - [ ] B21: a paste marker file is no longer needed for clipsync; decide whether to drop it
 - [ ] Keep formatting when pasting rich text
 - [ ] Report an error (or send in pieces) for images over about 16 MB
-- [ ] Save the target window on the Super+V path
-- [ ] Run `cargo test` in CI
+- [ ] Run `cargo test` and the GUI harness in CI
 
 ## BUGS
 
@@ -37,7 +47,11 @@ something else.
 | B21 | fixed in `d58d33c`, not installed | Win11Clip's re-set of an old item looks like a new copy to clipsync |
 | B22 | open | Rich text loses formatting after paste (only `text/plain` survives) |
 | B23 | open | Images over about 16 MB silently never reach the clipboard |
-| B24 | open | Target window never saved on the Super+V path |
-| B25 | open | Emoji, symbol and kaomoji cannot paste into terminals |
+| B24 | fixed in `ef49934`, not installed | Target window never saved on the Super+V path |
+| B25 | fixed by B24, not installed | Emoji, symbol and kaomoji cannot paste into terminals |
 | B26 | open | `deploy_extension.sh` copies to a different path than the one in use |
 | B27 | open | `test_is_adaptive_dock_installed` depends on the machine |
+| B28 | fixed in `bb36abb`, not installed | Super+V while a picker is open: Enter does not paste the first item |
+| B29 | open | Setting "Close on Background Typing" is read nowhere (does nothing) |
+| B30 | fixed in `c32934f`, not installed | Clicking another window does not close the popup once the pointer was over it |
+| B31 | fixed in `ce835f1` for Send to devices | Without a clipboard manager (bare X11) an item Win11Clip writes is gone when its arboard handle drops; GNOME is not affected. Paste itself not changed |
