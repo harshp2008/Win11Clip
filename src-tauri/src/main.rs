@@ -516,6 +516,7 @@ fn main() {
             toggle_pin,
             paste_item,
             paste_text,
+            picker_keys_reached_popup,
             get_clipsync_view,
             dismiss_clipsync_pending,
             send_item_to_devices,

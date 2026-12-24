@@ -287,9 +287,11 @@ pub(crate) async fn paste_item(
 }
 
 /// Pastes text that is not in the history (an emoji, symbol or kaomoji). The pickers ask to keep
-/// the popup open (keep_open.rs).
+/// the popup open (keep_open.rs): then the pick joins a queue and this returns at once, so
+/// picks are taken in click order however fast they come (Win11Clip B34). A sync command, so
+/// Tauri runs it on the main thread in the order the page sent the picks.
 #[tauri::command]
-pub(crate) async fn paste_text(
+pub(crate) fn paste_text(
     app: AppHandle,
     state: State<'_, AppState>,
     text: String,
@@ -299,7 +301,6 @@ pub(crate) async fn paste_text(
     hide_window: Option<bool>,
     shift_held: Option<bool>,
 ) -> Result<(), String> {
-    let _paste_guard = state.paste_gate.lock().await;
     let shift = shift_held.unwrap_or(false);
     let keep_open = hide_window == Some(false)
         && is_wayland()
@@ -308,38 +309,40 @@ pub(crate) async fn paste_text(
             .keep_open_after_picker_paste;
 
     // Record emoji usage.
-    if let Some(t) = item_type.as_deref() {
-        if t == "emoji" {
-            state.emoji_manager.lock().record_usage(&text);
-        }
+    if item_type.as_deref() == Some("emoji") {
+        state.emoji_manager.lock().record_usage(&text);
     }
-
-    // 1. Write text cleanly to in-memory clipboard
-    clipsync_notify::paste(PendingPaste::Text(text.clone()), || {
-        let mut manager = state.clipboard_manager.lock();
-        manager.mark_text_as_pasted(&text);
-        manager.set_text_robust(&text)
-    })?;
 
     if keep_open {
-        let outcome = tauri::async_runtime::spawn_blocking(move || {
-            keep_open::paste(
-                &mut keep_open::SystemDesk,
-                &KEEP_OPEN_PASTE_IN_PROGRESS,
-                shift,
-            )
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-        eprintln!("[KeepOpen] {:?}", outcome);
-        if !matches!(outcome, keep_open::Outcome::NotPossible(_)) {
-            return Ok(());
-        }
+        app::picks::queue(&app, text, shift);
+        return Ok(());
     }
 
-    PasteHelper::execute_paste_pipeline(&app, shift).await?;
-
+    // The ordinary paste closes the popup; it runs in the background, one at a time.
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let _paste_guard = state.paste_gate.lock().await;
+        let written = clipsync_notify::paste(PendingPaste::Text(text.clone()), || {
+            let mut manager = state.clipboard_manager.lock();
+            manager.mark_text_as_pasted(&text);
+            manager.set_text_robust(&text)
+        });
+        let result = match written {
+            Ok(()) => PasteHelper::execute_paste_pipeline(&app, shift).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = result {
+            eprintln!("[paste_text] {error}");
+        }
+    });
     Ok(())
+}
+
+/// The popup received the paste keys of a keep-open paste (a click gave it focus just before
+/// them). The worker sends them again (keep_open.rs).
+#[tauri::command]
+pub(crate) fn picker_keys_reached_popup() {
+    keep_open::KEYS_REACHED_POPUP.store(true, Ordering::SeqCst);
 }
 
 /// Update the main window's always-on-top state live (called from Settings UI).

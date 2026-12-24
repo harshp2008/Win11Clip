@@ -4,6 +4,7 @@
 
 pub(crate) mod commands;
 pub(crate) mod paste;
+pub(crate) mod picks;
 pub(crate) mod show_gate;
 pub(crate) mod watchers;
 pub(crate) mod window;

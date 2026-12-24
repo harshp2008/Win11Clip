@@ -468,6 +468,72 @@ def three_emojis(f: Flow):
     f.check("clicking the target window closes the popup", f.wait_hidden())
 
 
+def rapid_clicks(f: Flow, intervals_ms):
+    """Clicks the first row's emojis in turn, one click per interval, timed inside the shell
+    (a gdbus call per click would be slower than the clicks). Every pick must arrive, in
+    order, and the popup must stay open the whole time."""
+    f.open("emoji")
+    points, want = [], ""
+    for i, gap in enumerate(intervals_ms):
+        col = i % len(FIRST_ROW_EMOJI)
+        x, y = f.at(EMOJI_FIRST[0] + EMOJI_PITCH * col, EMOJI_FIRST[1])
+        points.append([x, y, int(gap)])
+        want += FIRST_ROW_EMOJI[col]
+    f.s.eval(
+        f"const pts = {json.dumps(points)}; T.rapidDone = false; let i = 0;"
+        "const click = () => {"
+        "  const [x, y, gap] = pts[i];"
+        "  T.pointer.notify_absolute_motion(T.now(), x, y);"
+        "  T.pointer.notify_button(T.now(), 1, 1);"
+        "  T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, 8, () => {"
+        "    T.pointer.notify_button(T.now(), 1, 0); return T.GLib.SOURCE_REMOVE; });"
+        "  i++;"
+        "  if (i < pts.length) T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, gap, () => { click(); return T.GLib.SOURCE_REMOVE; });"
+        "  else T.rapidDone = true;"
+        "};"
+        "click();"
+    )
+    closed_at = None
+    deadline = time.monotonic() + 15 + 0.4 * len(intervals_ms)
+    while time.monotonic() < deadline:
+        if closed_at is None and not f.visible():
+            closed_at = len(f.t.text())
+        if f.s.eval("return T.rapidDone") and f.t.text() == want:
+            break
+        time.sleep(0.1)
+    got = f.t.wait_text(lambda x: x == want, 3) or f.t.text()
+    f.check(f"all {len(intervals_ms)} picks arrive, in order", got == want,
+            f"got {len(got)} of {len(want)} chars: {got!r}")
+    f.check("popup stayed open during the clicks", closed_at is None,
+            f"closed after {closed_at} chars")
+    f.check("popup still open at the end", f.visible())
+    f.check("popup has keyboard focus at the end", wait_for(f.s.popup_focused, 3, "popup focus")
+            if f.visible() else False, f.s.focused())
+    f.no_new_toasts()
+    f.s.shot(f"{f.check.name}-{RUN[0]}-end")
+
+
+def rapid_varied(f: Flow, classless=True):
+    import random
+    rng = random.Random(RUN[0])
+    if classless:
+        f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    rapid_clicks(f, [rng.randint(50, 100) for _ in range(20)])
+
+
+def emoji_rapid_varied(f: Flow):
+    """Harsh's fast clicks: 20 picks 50 to 100 ms apart, with a class-less window and his settings."""
+    rapid_varied(f)
+
+
+def emoji_rapid_30ms(f: Flow):
+    """50 picks 30 ms apart, with a class-less window and his settings."""
+    f.classless()
+    f.start(settings=HARSH_SETTINGS)
+    rapid_clicks(f, [30] * 50)
+
+
 def emoji_same_twice(f: Flow):
     f.start()
     f.open("emoji")
@@ -549,7 +615,7 @@ SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
-    emoji_multi_classless, click_away_classless,
+    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
     menu_actions, menu_without_clipsync, right_click_menu,
 ]}
