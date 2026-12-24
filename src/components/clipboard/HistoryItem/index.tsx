@@ -12,6 +12,7 @@ import { HistorySmartActions } from '../HistorySmartActions'
 import { TextContent, ImageContent, Timestamp } from './_HistoryItemContent'
 import { getIconSize, getIconContainerClasses } from './_HistoryItemUtils'
 import { ItemMenu, type ItemMenuAction } from './_ItemMenu'
+import { anchorForButton, anchorForPointer, type MenuAnchor } from './menuPlacement'
 
 interface HistoryItemProps {
   item: ClipboardItem
@@ -53,7 +54,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
 ) {
   const [send, setSend] = useState<SendState>({ kind: 'idle' })
   // Where the "..." menu is open (window coordinates), or null.
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null)
   const internalRef = useRef<HTMLDivElement | null>(null)
 
   // Normalize forwarded ref and keep a local ref so we can safely call focus()
@@ -124,9 +125,10 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     { key: 'delete', label: 'Delete', danger: true, run: () => onDelete(item.id) },
   ]
 
+  // Below the "…" button, or above the whole row when there is no room below.
   const openMenuAtButton = useCallback((button: HTMLElement) => {
-    const r = button.getBoundingClientRect()
-    setMenuAt({ x: r.right - 200, y: r.bottom + 2 })
+    const row = internalRef.current?.getBoundingClientRect() ?? button.getBoundingClientRect()
+    setMenuAt(anchorForButton(button.getBoundingClientRect(), row, 200))
   }, [])
 
   const closeMenu = useCallback((refocusItem: boolean) => {
@@ -144,7 +146,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
   // Right-click opens the same menu at the pointer
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    setMenuAt({ x: e.clientX, y: e.clientY })
+    setMenuAt(anchorForPointer(e.clientX, e.clientY))
   }, [])
 
   // Apply an explicit visible ring for pinned+focused items so the ring shows
@@ -303,7 +305,9 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
         </div>
       </div>
 
-      {menuAt && <ItemMenu at={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />}
+      {menuAt && (
+        <ItemMenu anchor={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />
+      )}
 
       {/* Pinned badge */}
       {item.pinned && (

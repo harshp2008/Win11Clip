@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
 import { Pin, PinOff, Send, Trash2 } from 'lucide-react'
+import { invoke } from '@tauri-apps/api/core'
+import { placeMenu, type MenuAnchor } from './menuPlacement'
 
 export interface ItemMenuAction {
   key: 'pin' | 'send' | 'delete'
@@ -22,35 +24,50 @@ export interface ItemMenuAction {
  * do not reach the window's own handlers (Escape would otherwise hide the popup).
  */
 export function ItemMenu({
-  at,
+  anchor,
   actions,
   isDark,
   onClose,
 }: {
-  at: { x: number; y: number }
+  anchor: MenuAnchor
   actions: ItemMenuAction[]
   isDark: boolean
   onClose: (refocusItem: boolean) => void
 }) {
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const [pos, setPos] = useState(at)
+  // Drawn hidden first, measured, then placed (before the browser paints it).
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const [active, setActive] = useState(0)
 
-  // Keep the menu inside the window.
+  // Below the anchor, else above it, shifted to stay whole inside the window (menuPlacement.ts).
+  // Placed again whenever its size changes: the "Send to devices" entry can appear while the
+  // menu is open (clipsync's state arrives as an event), and a menu measured with two entries
+  // then ran past the bottom edge with three.
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el) return
-    const { width, height } = el.getBoundingClientRect()
-    const margin = 6
-    setPos({
-      x: Math.max(margin, Math.min(at.x, window.innerWidth - width - margin)),
-      y: at.y + height + margin > window.innerHeight ? Math.max(margin, at.y - height) : at.y,
-    })
-  }, [at])
+    const place = () => {
+      const { width, height } = el.getBoundingClientRect()
+      const view = { width: window.innerWidth, height: window.innerHeight }
+      const at = placeMenu(anchor, { width, height }, view)
+      setPos((old) => (old && old.x === at.x && old.y === at.y ? old : { x: at.x, y: at.y }))
+      // For the GUI tests (only printed with W11C_SHOW_DEBUG=1).
+      invoke('debug_log', {
+        message: `item menu: x=${at.x} y=${at.y} w=${width} h=${height} side=${at.side} view=${view.width}x${view.height}`,
+      }).catch(() => {})
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [anchor])
 
+  // Focus once placed: a hidden element cannot take focus, and the keys (Escape) must reach
+  // the menu, not the window (where Escape hides the popup).
   useEffect(() => {
+    if (!pos) return
     menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[active]?.focus()
-  }, [active])
+  }, [active, pos])
 
   useEffect(() => {
     // A click elsewhere only closes the menu, as in Windows: it must not also paste the item
@@ -128,7 +145,7 @@ export function ItemMenu({
           ? 'bg-[#2b2b2b] border-win11-border-subtle text-win11-text-primary'
           : 'bg-white border-win11Light-border text-win11Light-text-primary'
       )}
-      style={{ left: pos.x, top: pos.y }}
+      style={pos ? { left: pos.x, top: pos.y } : { left: 0, top: 0, visibility: 'hidden' }}
     >
       {actions.map((action, i) => (
         <button
