@@ -636,14 +636,14 @@ impl WindowController {
 
             if let Some(window) = app.get_webview_window("main") {
                 if !window.is_visible().unwrap_or(false) {
-                    // Save the target window (same as before; skipped for the IPC path
-                    // while the guard is held).
-                    if !IPC_TAB_SWITCH_IN_PROGRESS.load(Ordering::SeqCst) {
-                        if is_wayland() {
-                            wayland_save_focused_window_id();
-                        } else {
-                            save_focused_window();
-                        }
+                    // Save the target window: the popup is not shown yet, so focus is still
+                    // on the app the shortcut was pressed in (Win11Clip B24: this used to be
+                    // skipped on this path, the shortcut's, while the IPC guard was held).
+                    // The popup is still hidden, so it is never the one saved.
+                    if is_wayland() {
+                        wayland_save_focused_window_id();
+                    } else {
+                        save_focused_window();
                     }
 
                     // Immediate cleanup of outdated items before showing
