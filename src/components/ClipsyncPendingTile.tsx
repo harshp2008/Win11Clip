@@ -57,15 +57,19 @@ export function ClipsyncPendingTile({
               )}
             />
           )}
-          <span className={clsx('text-xs mt-1 flex items-center gap-1.5', tertiary)}>
+          <span className={clsx('text-xs mt-1 flex items-center gap-1.5 whitespace-nowrap', tertiary)}>
             <span
-              className="inline-block w-2 h-2 rounded-full"
+              className="inline-block w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: deviceColor(pending.source.color) }}
             />
-            from {pending.source.name}
+            <span className="truncate">from {pending.source.name}</span>
             {pending.bytes > 0 && <span className="opacity-70">· {formatBytes(pending.bytes)}</span>}
-            {failed && <span className="opacity-70">· ask for it again on that device</span>}
           </span>
+          {failed && (
+            <span className={clsx('text-xs mt-0.5 block opacity-70', tertiary)}>
+              Copy it again on that device to resend it.
+            </span>
+          )}
         </div>
         <button
           onPointerDown={(e) => e.preventDefault()}
