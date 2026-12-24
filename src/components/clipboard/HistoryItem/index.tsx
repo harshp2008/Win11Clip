@@ -257,49 +257,50 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             </span>
           ) : null}
         </div>
-      </div>
 
-      {/* Hover controls: laid over the item's top right corner, so the text keeps its full
-          width (they used to sit in a column of their own that every row reserved). */}
-      <div
-        className={clsx(
-          'absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md',
-          'opacity-0 group-hover:opacity-100',
-          menuAt && 'opacity-100',
-          'transition-opacity duration-150'
-        )}
-        style={getCardBackgroundStyle(isDark, Math.max(secondaryOpacity, 0.9))}
-      >
-        {/* Smart Actions Buttons */}
-        <HistorySmartActions
-          linkAction={linkAction}
-          emailAction={emailAction}
-          isDark={isDark}
-          onActionClick={handleSmartAction}
-        />
-
-        <button
-          onPointerDown={handlePointerDownPreventDefault}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (menuAt) closeMenu(false)
-            else openMenuAtButton(e.currentTarget)
-          }}
+        {/* The controls' own column, kept on every row whether it is hovered or not, so the
+            text always ends before it (Harsh, 24 Dec: text ran under the "..." button and the
+            scrollbar). The buttons only show on hover or while the menu is open. */}
+        <div
           className={clsx(
-            'p-1.5 rounded-md transition-colors',
-            isDark
-              ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
-              : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
+            '-my-1.5 -mr-1.5 flex shrink-0 items-start gap-0.5',
+            'opacity-0 group-hover:opacity-100',
+            menuAt && 'opacity-100',
+            'transition-opacity duration-150'
           )}
-          title="More"
-          aria-label="More actions"
-          aria-haspopup="menu"
-          aria-expanded={menuAt !== null}
-          data-testid="item-more"
-          tabIndex={-1}
+          data-testid="item-controls"
         >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+          {/* Smart Actions Buttons */}
+          <HistorySmartActions
+            linkAction={linkAction}
+            emailAction={emailAction}
+            isDark={isDark}
+            onActionClick={handleSmartAction}
+          />
+
+          <button
+            onPointerDown={handlePointerDownPreventDefault}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (menuAt) closeMenu(false)
+              else openMenuAtButton(e.currentTarget)
+            }}
+            className={clsx(
+              'p-1.5 rounded-md transition-colors',
+              isDark
+                ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
+                : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
+            )}
+            title="More"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuAt !== null}
+            data-testid="item-more"
+            tabIndex={-1}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {menuAt && <ItemMenu at={menuAt} actions={menuActions} isDark={isDark} onClose={closeMenu} />}
