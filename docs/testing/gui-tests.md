@@ -73,6 +73,7 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `emoji_rapid_30ms` | the same with 50 clicks at 30 ms (B34) |
 | `tab_first_frame` | 6 alternations emoji ↔ clipboard through the real spawn-at (`Session.open_tab(spawn_at=True)`): the first 8 composited frames of the popup (`T.capture`) are blank or the new tab, never the old one (B36, issue 5) |
 | `tab_first_frame_direct` | the same without spawn-at (4 alternations) |
+| `first_show_after_start` | the first Super+. after a background start (as at login): every frame painted until the popup settles is blank or the emoji tab, and the start's own brief map left the content hidden (B41) |
 
 ## Layout checks (`layout.py`)
 

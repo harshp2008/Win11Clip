@@ -257,7 +257,7 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (29 scenarios), and `layout.py` the row, menu and scrollbar layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (30 scenarios), and `layout.py` the row, menu and scrollbar layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
 - `npm run test:unit` runs the frontend's pure logic tests (`node --test`, nothing to install).
 - `scripts/real-session/run.py` tries a separate, fenced-off test instance on your real GNOME session, only while nobody uses it: [docs/testing/real-session.md](docs/testing/real-session.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).

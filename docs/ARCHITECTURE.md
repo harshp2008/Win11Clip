@@ -73,8 +73,8 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
    after a timeout) `show_tab` saves the window that has focus, the paste target
    (`focus_manager`), and shows the popup. The popup's content was made transparent when it
    was hidden (`app/reveal.rs`); the page sends `popup_painted` two animation frames after it
-   becomes visible (or 300 ms pass), and only then is it drawn, so the first visible frame is
-   the new tab. If the popup is already showing, only `switch-tab` is sent.
+   becomes visible (or 300 ms pass, counted for that map only: `RevealState`), and only then is
+   it drawn, so the first visible frame is the new tab. If the popup is already showing, only `switch-tab` is sent.
 5. Losing focus hides the popup (`main.rs`, `WindowEvent::Focused(false)`), except during a
    keep-open paste, a tab switch, or while Settings is open.
 

@@ -39,17 +39,22 @@ other things.
       the 87294193 build was not usable: fast emoji clicks keep the picker open (B34), the
       first frame after Super+V is the asked-for tab (B36, GitHub issue 5), row text ends
       before the controls column (B37), the scrollbar has its own gutter (B38, B39), the row
-      menu flips and stays inside (B40), install.sh logs out without killing processes (B35);
+      menu flips and stays inside (B40), also on the first show after login (B41), install.sh logs out without killing processes (B35);
       Send-flow proposals with mockups ([../design/send-flow-2026-12.md](../design/send-flow-2026-12.md));
       real-session test instance ([../testing/real-session.md](../testing/real-session.md))
 
 ## TO-DO
 
-- [ ] Install the ux-round2 build (`fix/ux-round2`, sha256 in the record and the PR,
+- [ ] **Harsh's Win11Clip was not running at 03:07 on 25 Dec** (last seen 23:35, cause not
+      found; the ux-round2 record says what was checked). Start it (`win11clip &`) or install
+      the build below, whose third step starts it.
+- [ ] Install the ux-round2 build (`fix/ux-round2`, sha256 `9d1ceb74…`, in the record and the PR,
       `scripts/install-test-build.sh`, [docs/install-test-build.md](../install-test-build.md))
       and try: fast emoji clicks, Super+V after the emoji tab (no flash), long rows, the "…"
       menu on the bottom row, the scrollbar on hover and drag, in dark and light
 - [ ] Pick a Send flow (A, B, both or neither) from [../design/send-flow-2026-12.md](../design/send-flow-2026-12.md)
+- [ ] A rare single old frame on a show under heavy load (1 in 18 at load 7 to 12): find which
+      reveal lets it through (ux-round2 record, To do); real-session `picks` scenario
 - [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
       2026-12-24 record), so placeholders show for devices that confirm delivery
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
@@ -86,4 +91,5 @@ other things.
 | B37 | fixed in `ed78532`, not installed | Row text ran under the "…" button and the scrollbar on rows that were not hovered, long single words too |
 | B38 | fixed in `02639f6`, not installed | The list's scrollbar was WebKitGTK's overlay scrollbar (`scrollbar-width` disabled the styled one) and grew over the rows on hover and drag |
 | B39 | fixed in `cba8d24`, not installed | Dark theme: the styled scrollbar's thumb was the light theme's black one, invisible at rest (WebKit does not restyle a scrollbar on an ancestor's class change) |
+| B41 | fixed in `e8c68da`, not installed | The first Super+V or Super+. after a background start (login) still showed the old tab for 2 to 3 frames: the start maps the popup for a moment, and that map's 300 ms fallback made the hidden content visible. Found by the real-session test; `first_show_after_start` 0/4 before, 27/30 after (a rare single old frame under load is open; see the record) |
 | B40 | fixed in `bbc2d13`, not installed | The row menu could run past the panel's bottom edge: flip only moved it to end at its anchor and was measured once, before "Send to devices" could appear |

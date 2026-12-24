@@ -46,3 +46,28 @@ menu (only Shift+F10; the pointer is used for emoji clicks and the scrollbar onl
 
 It never changes shortcuts, settings, the display layout, extensions, or the installed app, and
 never writes the clipboard. Results: `scripts/real-session/last-results.json` (not committed).
+
+## Runs on 25 Dec 2026 (main laptop, nobody at it)
+
+| Run | Result |
+|---|---|
+| 02:39, 03:04 | skipped: the laptop was in use (the idle check also misread `uint64` then) |
+| 03:05 | 8/18: every gdbus call of the instance failed (an unquoted path with a space), so no paste target was saved; the menu check wanted 3 entries; WebKit kept a row's hover "…" in the shots |
+| 03:13 | 33/48. **Found B41**: the background start's brief map made the hidden content visible, so the first show had no wait; emoji shows came by the 300 ms fallback. Picks: see below |
+| 03:41 (B41 fixed, `reveal layout`) | **24/24**: 16/16 shows revealed by the page's painted frame within 300 ms, the tab applied first; dark and light: row text clear of the controls column, the Shift+F10 menu whole inside the popup, the scrollbar hovered changes nothing over the rows |
+
+`picks` does not work yet on the real session: the target window saw none of the Ctrl+F24
+keys (it records key events; F24 may not reach a GTK window through his keymap), and only 8
+of the first 20 clicks became picks, none of the later bursts (the picker's recent row appears
+after the first picks and moves the grid under the fixed click point). The fast-click fix is
+checked in the nested shell (`emoji_rapid_*`, 20/20 with all his extensions). Next: count
+picks from the app's log instead of the target's keys, and click the grid's first emoji where
+the page says it is.
+
+The window-calls calls the instance made in the last run: `List` 30, `Activate` 10 (its own
+windows), refused: 69 calls outside window-calls (the bridge's `ForcePin`) and 20 `MakeAbove`.
+The real session's GNOME Shell logged "already disposed" warnings from spawn-at's
+`cloak.js:113` when a test popup went away (spawn-at, not Win11Clip; harmless).
+
+Before a run, also check that no other run is driving the desktop (screenshots, scrcpy): the
+idle check sees only real input.

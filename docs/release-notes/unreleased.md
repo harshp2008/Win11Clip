@@ -15,7 +15,7 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 ## What was fixed
 
 - Clicking emojis quickly closed the picker after a few (Win11Clip B34). Fast picks are now queued and pasted in order, several at once when they come faster than the paste, and the picker never closes on its own while "Keep the picker open" is on; if a paste cannot reach the other window, the text stays on the clipboard and the picker says so.
-- Super+V showed the previously used tab for a moment before the asked-for one (GitHub issue 5, Win11Clip B36). The popup now stays invisible until it has drawn the right tab.
+- Super+V showed the previously used tab for a moment before the asked-for one (GitHub issue 5, Win11Clip B36). The popup now stays invisible until it has drawn the right tab, also on the first Super+V after logging in (B41).
 - Item text ran under the "…" button and the scrollbar on items that were not hovered, long single words too (B37).
 - The "…" and right-click menu could be cut off at the bottom of the popup (B40). It now opens above the item when there is no room below, moves left or right as needed, and stays whole inside the popup.
 - The scrollbar grew over the items when hovered or dragged (B38). It now has its own thin lane at the right edge; in the dark theme its thumb was nearly invisible (B39) and is now visible.
