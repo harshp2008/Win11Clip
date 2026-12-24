@@ -1,5 +1,6 @@
-//! User Settings Module
-//! Handles persistence of user preferences (theme mode, background opacity) in a separate JSON file.
+//! The user's preferences (everything the Settings window shows), kept in `user_settings.json`.
+//! Missing keys take their defaults, so an older file keeps working; keep the defaults in step
+//! with `src/utils/defaultSettings.ts`.
 
 use serde::{Deserialize, Serialize};
 use std::fs;

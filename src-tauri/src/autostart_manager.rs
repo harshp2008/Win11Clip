@@ -1,7 +1,6 @@
-// Custom autostart manager for Linux that uses the wrapper script instead of the binary directly.
-// This is necessary because tauri-plugin-autostart uses current_exe() which points to the binary,
-// but we need to use the wrapper script that sets up the correct environment variables
-// (TAURI_TRAY, etc.) for proper tray icon functionality.
+//! "Start at login": the XDG autostart entry. It runs the wrapper script instead of the binary:
+//! tauri-plugin-autostart would use current_exe() (the binary), but the wrapper sets the
+//! environment (TAURI_TRAY, ...) the tray icon needs.
 
 use crate::app_id::{APP_ID, BINARY_NAME, COMMAND_NAME, LEGACY_BINARY_NAME, LEGACY_COMMAND_NAME};
 use std::fs;

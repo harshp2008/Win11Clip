@@ -10,13 +10,13 @@ impl PasteHelper {
         app: &AppHandle,
         shift_held: bool,
     ) -> Result<(), String> {
-        // 2. Hide window completely
+        // 1. Hide window completely
         WindowController::hide(app);
 
-        // 3. Unmap settle delay: Give Mutter 70ms to unmap the Wayland surface from the screen
+        // 2. Unmap settle delay: Give Mutter 70ms to unmap the Wayland surface from the screen
         tokio::time::sleep(Duration::from_millis(70)).await;
 
-        // 4. Activate target editor window
+        // 3. Activate target editor window
         if is_wayland() {
             let target_id = wayland_get_saved_window_id();
             if target_id > 0 {
@@ -28,10 +28,10 @@ impl PasteHelper {
             let _ = restore_focused_window();
         }
 
-        // 5. Seat focus settle delay: Give GTK4 / Mutter 120ms to bind keyboard seat focus
+        // 4. Seat focus settle delay: Give GTK4 / Mutter 120ms to bind keyboard seat focus
         tokio::time::sleep(Duration::from_millis(120)).await;
 
-        // 6. Inject keystroke
+        // 5. Inject keystroke
         simulate_paste_keystroke(shift_held).map_err(|e| e.to_string())?;
 
         if is_wayland() {

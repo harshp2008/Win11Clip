@@ -1,5 +1,5 @@
-//! Clipboard Manager Module
-//! Handles clipboard monitoring, history storage, and paste injection
+//! The clipboard history: items (text, rich text, images), pins, the history file, and reading
+//! and writing the system clipboard. The paste keystroke itself is `input_simulator`'s job.
 
 use arboard::{Clipboard, ImageData};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
@@ -308,8 +308,7 @@ impl ClipboardManager {
     // --- Monitoring / Reading ---
 
     pub fn get_current_text(&mut self) -> Result<String, arboard::Error> {
-        // We unwrap internal map error because arboard::Error is the expected return type here
-        // for the monitoring loop in main.rs
+        // Returns arboard's own error: the clipboard watcher (app/watchers.rs) expects it.
         Clipboard::new()?.get_text()
     }
 

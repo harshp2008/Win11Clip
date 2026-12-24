@@ -1,3 +1,7 @@
+//! The paste keystroke: Ctrl+V, or Ctrl+Shift+V for terminals. A uinput virtual keyboard
+//! everywhere, with XTest as the fallback on X11. `init()` warms the backend up at start so the
+//! first paste does not wait for it.
+
 use crate::session;
 use parking_lot::Mutex;
 use std::fs::{File, OpenOptions};

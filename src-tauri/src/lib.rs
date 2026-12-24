@@ -1,5 +1,22 @@
-//! Win11Clip library
-//! This module re-exports the core functionality for use as a library
+//! Win11Clip's library: everything the app does that does not need the running Tauri app.
+//! `main.rs` and `src/app/` (the binary) build the windows and call into these modules.
+//!
+//! - History and the clipboard: `clipboard_manager` (history store, reading and writing the
+//!   system clipboard), `emoji_manager` (recently used emojis), `user_settings`
+//!   (`user_settings.json`), `legacy_data` (one-time copy of the old name's data)
+//! - The paste path: `focus_manager` (remember and give back the target window; X11 and GNOME
+//!   Wayland via window-calls), `paste_sync` (X11 focus barriers), `input_simulator` (the
+//!   Ctrl+V keystroke), `keep_open` (paste from a picker without closing the popup),
+//!   `permission_checker` (uinput access)
+//! - clipsync: `clipsync_notify` (tell clipsync a change is a paste, Send to devices),
+//!   `clipsync_feed` (devices and incoming images from clipsync's status feed)
+//! - Desktop integration: `shortcut_manager` (Super+V and friends on every desktop),
+//!   `ibus_hotkey` (IBus's Super+. clash), `autostart_manager` (start at login),
+//!   `adaptive_dock`, `theme_manager` (dark or light, tray icon), `rendering_env`
+//!   (transparency support), `window_position` (popup placement on Wayland), `session`
+//!   (Wayland or X11)
+//! - Names and paths: `app_id` (every name the app is known by), `spawn_at_path`
+//! - Debugging: `show_debug` (`W11C_SHOW_DEBUG=1` timing log)
 
 pub mod adaptive_dock;
 pub mod app_id;

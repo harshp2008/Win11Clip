@@ -1,3 +1,7 @@
+//! `win11clip-bin`: parses the command line, sets up the single instance, tray, windows and
+//! background threads, and registers the Tauri commands. The pieces live in `src/app/`; the
+//! library (`src/lib.rs`) holds everything that does not need the running app.
+
 // Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
