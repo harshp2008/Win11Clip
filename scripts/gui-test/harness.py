@@ -183,6 +183,16 @@ class Session:
         time.sleep(0.03)
         self.eval("T.pointer.notify_button(T.now(), 1, 0)")
 
+    def scroll(self, x, y, steps):
+        """Mouse-wheel steps at (x, y): positive scrolls down."""
+        self.move(x, y)
+        time.sleep(0.05)
+        direction = "DOWN" if steps > 0 else "UP"
+        for _ in range(abs(steps)):
+            self.eval(f"T.pointer.notify_discrete_scroll(T.now(), T.Clutter.ScrollDirection.{direction},"
+                      " T.Clutter.ScrollSource.WHEEL)")
+            time.sleep(0.05)
+
     def key(self, *codes):
         """Press evdev key codes together, then release them."""
         for state, seq in ((1, codes), (0, reversed(codes))):
