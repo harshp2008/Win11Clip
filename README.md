@@ -257,8 +257,12 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (17 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (25 scenarios) in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
+
+- `scripts/test-*.sh` check the installer and shortcut setup in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.
+
+How the code is laid out, how a paste works, and where to change what: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 To try a build in place of the installed package, with a one-line revert: [docs/install-test-build.md](docs/install-test-build.md). All documentation: [docs/README.md](docs/README.md).
 

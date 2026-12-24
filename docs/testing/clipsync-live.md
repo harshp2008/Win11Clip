@@ -45,6 +45,14 @@ reached.
 takes the screenshots in [../img/clipsync/](../img/clipsync/): sources, image arriving, image
 did not arrive.
 
+The pictures kept in the repo:
+
+| Picture | Taken by |
+|---|---|
+| [sources.png](../img/clipsync/sources.png): items with the device they came from | `--fake-feed` (its two made-up devices; `fake-sources`) |
+| [live-after-send.png](../img/clipsync/live-after-send.png): the history after Send to devices ("clipsync: sent") | the live run (`live-popup-after-send`) |
+| [image-arriving.png](../img/clipsync/image-arriving.png), [image-did-not-arrive.png](../img/clipsync/image-did-not-arrive.png) | `--fake-feed` (also in [clipsync.md](../clipsync.md)) |
+
 ## Results on 2026-12-24 (final build `a6124c8a…`)
 
 Live: 20/20 (9 to 10 s per run; 8 runs on the last two builds, one miss caused by the check's
