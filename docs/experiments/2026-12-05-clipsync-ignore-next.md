@@ -8,6 +8,7 @@
 | Branch | `feat/clipsync-ignore-next`, from `fix/paste-diagnosis` at `36fc739` |
 | Commits | `d58d33c` (feature and tests), plus the commit that adds this file and the manual live check |
 | Machine | GNOME Shell 46.0, Wayland, installed Win11Clip 0.7.6 (deb, unchanged by this work) |
+| Laptop | not written down at the time (added 2026-12-24) |
 | clipsync | `clipsync-lab`, branch `feat/overnight-fixes` |
 
 Harsh was away, so nothing could be asked.

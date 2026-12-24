@@ -8,6 +8,7 @@
 | Branch | `fix/paste-diagnosis`, from `master` at `8be4589` |
 | Commits | `0e678a4` (fix and test), plus the docs commit that adds this file |
 | Machine | GNOME Shell 46.0, Wayland, Win11Clip 0.7.6 (deb), screen 1920x1080 |
+| Laptop | not written down at the time (added 2026-12-24) |
 
 ## Summary
 

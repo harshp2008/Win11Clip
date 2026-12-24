@@ -1,5 +1,7 @@
 # Status
 
+Updated 2026-12-24.
+
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
 [2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
