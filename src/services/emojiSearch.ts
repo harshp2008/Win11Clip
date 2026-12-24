@@ -59,14 +59,6 @@ export function searchEmojis(query: string, limit: number = 50): Emoji[] {
 }
 
 /**
- * Check if the search index is ready
- * @returns true if index is initialized
- */
-export function isSearchReady(): boolean {
-  return fuseInstance !== null
-}
-
-/**
  * Preload the search index (call on app init for faster first search)
  */
 export function preloadSearchIndex(): void {

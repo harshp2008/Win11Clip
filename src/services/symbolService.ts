@@ -11,7 +11,7 @@ export interface SymbolItem {
   keywords: string[]
 }
 
-export const SYMBOL_CATEGORIES = [
+const SYMBOL_CATEGORIES = [
   'General Punctuation',
   'Technical Symbols',
   'Currency Symbols',
@@ -31,7 +31,7 @@ export const SYMBOL_CATEGORIES = [
 export type SymbolCategory = (typeof SYMBOL_CATEGORIES)[number]
 
 // prettier-ignore
-export const SYMBOLS: SymbolItem[] = symbolsData as SymbolItem[];
+const SYMBOLS: SymbolItem[] = symbolsData as SymbolItem[];
 
 export function getSymbols(category?: string | null, searchQuery?: string): SymbolItem[] {
   let filtered = SYMBOLS

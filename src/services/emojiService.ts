@@ -152,12 +152,3 @@ export function getCategories(): string[] {
   const categories = new Set(emojis.map((e) => e.category))
   return Array.from(categories).sort((a, b) => a.localeCompare(b))
 }
-
-/**
- * Get emojis by category
- * @param category Category name to filter by
- * @returns Array of emojis in that category
- */
-export function getEmojisByCategory(category: string): Emoji[] {
-  return loadEmojis().filter((e) => e.category === category)
-}
