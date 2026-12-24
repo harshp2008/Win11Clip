@@ -22,8 +22,10 @@ computer, Win11Clip uses it in two ways, each with its own setting.
 - **"from Pixel".** Under the time of an item that came from another device, with the device's
   clipsync colour (purple, teal, coral, pink, crimson, brown). Stored in the history with the
   item (`source`), so it survives a restart. Local copies have none.
-- **Send to devices.** The send button (paper plane) on an item (shown only while clipsync runs), or
-  <kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the selected item. Win11Clip puts the item on the
+- **Send to devices.** <kbd>Ctrl</kbd>+click an item, or select it (arrow keys) and press
+  <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or choose "Send to devices" in the item's "…" menu (or its
+  right-click menu). All three only while clipsync runs; without it the menu has Pin and Delete
+  only and Ctrl+click pastes like a plain click. Win11Clip puts the item on the
   clipboard (after `ignore-next`, so that write is not also synced as a copy) and asks clipsync
   to `send` it. clipsync's answer ("sent", "paused: nothing is sent", ...) shows under the item
   for a moment. The item moves to the top, as after a paste; nothing is pasted.

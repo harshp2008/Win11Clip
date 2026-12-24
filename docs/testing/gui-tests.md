@@ -62,7 +62,18 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `emoji_setting_off` | with "Keep the picker open" off, a pick closes the popup as before |
 | `reopen_after_keep_open` | after an emoji session, Super+V again opens, pastes and closes normally |
 | `emoji_multi_classless` | `emoji_multi` with a window that has no class and no title on screen (`classless.py`, like UScreen's `evdi_helper`) and a copy of Harsh's settings file (Win11Clip B32) |
+| `ctrl_click_sends` | with a fake clipsync: Ctrl+click asks clipsync to `send`, pastes nothing, the popup stays, the item is on the clipboard |
+| `ctrl_enter_sends_selected` | arrow down selects the second item, Ctrl+Enter sends that one |
+| `ctrl_click_without_clipsync_pastes` | without clipsync Ctrl+click pastes, as before |
+| `menu_actions` | the "…" menu: Send to devices, Escape closes only the menu, Delete, Pin (checked in `history.json`); nothing pasted |
+| `menu_without_clipsync` | without clipsync the menu's second entry is Delete (no Send to devices) |
+| `right_click_menu` | right-click opens the menu without pasting; Down, Enter sends; a click on another item only closes the menu; the next click pastes |
 | `click_away_classless` | the popup opens focused and kept above, and click-away closes it, with that window on screen (B32) |
+
+`Flow.start(clipsync=True)` runs a fake clipsync control socket (`Session.fake_clipsync`): it
+answers `subscribe` with a snapshot (one phone) and every other request with `0 sent`, and
+records them. `shots.py LABEL [menu]` takes the pictures of an item under the pointer (and its
+menu) in dark and light theme, cropped to the popup.
 
 ## What it does not cover
 

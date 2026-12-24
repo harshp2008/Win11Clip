@@ -11,7 +11,17 @@ here for Harsh to pick from.
 | What | Why it is clearly better | Where |
 |---|---|---|
 | The pickers stay open after a paste, and their footer says so ("Click to paste • window stays open") | the footer already promised it since September; now it is true, and it says plain "Click to paste" when the setting is off | `EmojiPicker.tsx`, `SymbolPicker.tsx`, `KaomojiPicker.tsx`, setting "Keep the picker open" |
-| Image placeholder tile, "from <device>" tag, Send to devices button | part of the clipsync work: reuses the card, the dashed border is the only new element; the tag sits on the existing time line, so no row gets taller | [../clipsync.md](../clipsync.md) |
+| Image placeholder tile, "from <device>" tag, Send to devices | part of the clipsync work: reuses the card, the dashed border is the only new element; the tag sits on the existing time line, so no row gets taller | [../clipsync.md](../clipsync.md) |
+| Item buttons in a hover "…" menu; Ctrl+click sends (2026-12-24, Harsh's design after trying the build: "this send button takes space") | every row used to keep a column free for its hover buttons, so text wrapped at about two thirds of the popup; now the "…" is laid over the corner and the text has the full width | `HistoryItem/index.tsx`, `HistoryItem/_ItemMenu.tsx`; pictures below |
+
+| before (dark) | after (dark) | after: the menu (dark) |
+|---|---|---|
+| ![](../img/rowhover/rowhover-dark-before.png) | ![](../img/rowhover/rowhover-dark-after.png) | ![](../img/rowhover/menu-dark-after.png) |
+| **before (light)** | **after (light)** | **after: the menu (light)** |
+| ![](../img/rowhover/rowhover-light-before.png) | ![](../img/rowhover/rowhover-light-after.png) | ![](../img/rowhover/menu-light-after.png) |
+
+Taken in the nested shell with `scripts/gui-test/shots.py` (a fake clipsync, so Send to devices
+is offered), the pointer over the first item.
 
 | now: emoji picker, stays open | now: clipboard with sources |
 |---|---|
@@ -61,7 +71,8 @@ the tray or the settings window instead.
   screenshot above is dark; check `theme_mode: light` before a release.
 - ~~**"Close on Background Typing" does nothing** (Win11Clip B29)~~: removed from Settings on
   2026-12-24 at Harsh's request.
-- **Ctrl+Enter is only in the button's tooltip.** If Send to devices gets used, add it to the
-  footer hint line next to "Hold Shift to paste in terminal" while clipsync runs.
+- ~~**Ctrl+Enter is only in the button's tooltip.**~~ Done differently on 2026-12-24 (Harsh): the
+  paper-plane button is gone; Ctrl+click sends, the "…" menu has "Send to devices" with a
+  "Ctrl+click" hint, and the footer says "Ctrl+click sends to devices" while clipsync runs.
 - **Settings grouping:** the three clipsync rows (ignore-next, command path, activity) could sit
   under one "clipsync" heading, shown greyed with "clipsync is not running" when absent.

@@ -94,8 +94,10 @@ Win11Clip registers custom global shortcuts directly with your desktop environme
 | :--- | :--- | :--- |
 | <kbd>Super</kbd> + <kbd>V</kbd> | **Clipboard history** | Opens the clipboard history flyout at the mouse pointer. |
 | <kbd>Super</kbd> + <kbd>.</kbd> | **Emoji Picker** | Opens the searchable emoji picker flyout at the mouse pointer. |
-| <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window. |
-| <kbd>Esc</kbd> | **Close** | Closes the flyout immediately. |
+| <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window (<kbd>↑</kbd>/<kbd>↓</kbd> select an item). |
+| <kbd>Shift</kbd> + click or <kbd>Shift</kbd> + <kbd>Enter</kbd> | **Paste in terminal** | Pastes with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, which terminals expect. |
+| "…" on an item, or right-click | **Item menu** | Pin or unpin, Send to devices (with clipsync), Delete. The "…" shows while the pointer is over the item, laid over its corner, so the text keeps its width. |
+| <kbd>Esc</kbd> | **Close** | Closes the item menu, or the flyout. |
 
 ### Safe Shortcut Conflict Resolution
 On GNOME, `<Super>v` is bound by default to `focus-active-notification` (Message Tray). Win11Clip detects this conflict and **safely reassigns** the collision without destroying any other user shortcuts.
@@ -219,7 +221,7 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 - reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
   - **an image arriving** from another device holds its place at the top of the list and turns into "Image did not arrive" after a timeout;
   - **"from Pixel"** with the device's colour under items that came from another device;
-  - **Send to devices** (the paper-plane button on an item, or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>) sends that item to your devices again.
+  - **Send to devices** sends an item to your devices again: <kbd>Ctrl</kbd>+click it, or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu.
 
 When clipsync is not running none of this shows. Details, limits and what clipsync must provide: [docs/clipsync.md](docs/clipsync.md).
 
