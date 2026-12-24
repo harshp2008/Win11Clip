@@ -2,7 +2,8 @@
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
-[2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md).
+[2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
+[2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -20,13 +21,18 @@ other things.
 - [x] 2026-12-24, same branch: clipsync status feed: image placeholder with failure state,
       the device each item came from, Send to devices (setting "Show clipsync activity");
       live check against a throwaway clipsync group (20 checks); B31 fixed
+- [x] 2026-12-24 evening, same branch, after Harsh tried it: emoji pick still closed the popup
+      on his desktop: B32 (a window without class or title, UScreen's `evdi_helper`, made the
+      window list unreadable) fixed, with nested-shell scenarios that reproduce it; item buttons
+      moved into a hover "…" menu, Ctrl+click sends to devices; "Close on Background Typing"
+      removed (B29); `SingleMainWindow=true`; install script works through the MCP gateway
 
 ## TO-DO
 
-- [ ] Install the 2026-12-24 build after looking at it (`scripts/install-test-build.sh`,
-      [docs/install-test-build.md](../install-test-build.md)) and try: several emojis in a row,
-      Super+V while a picker is open then Enter, clicking another window, Send to devices, an
-      image from the phone
+- [ ] Install the 2026-12-24 evening build (`87294193…`, `scripts/install-test-build.sh`,
+      [docs/install-test-build.md](../install-test-build.md)) and try: several emojis in a row
+      with UScreen running, Super+V while a picker is open then Enter, clicking another window,
+      the "…" menu and right-click, Ctrl+click / Ctrl+Enter to send, an image from the phone
 - [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
       2026-12-24 record), so placeholders show for devices that confirm delivery
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
@@ -55,3 +61,4 @@ other things.
 | B29 | closed: removed at Harsh's request (2026-12-24, this branch) | Setting "Close on Background Typing" was read nowhere (did nothing) |
 | B30 | fixed in `c32934f`, not installed | Clicking another window does not close the popup once the pointer was over it |
 | B31 | fixed in `ce835f1` for Send to devices | Without a clipboard manager (bare X11) an item Win11Clip writes is gone when its arboard handle drops; GNOME is not affected. Paste itself not changed |
+| B32 | fixed in `f5c8c3b`, not installed | A window without class or title (UScreen's `evdi_helper`) made window-calls' list unreadable: emoji picks closed the popup, click-away and target saving failed |

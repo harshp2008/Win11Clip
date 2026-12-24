@@ -7,16 +7,16 @@ own session (24 Dec 17:16 to 17:22 IST).
 | | |
 |---|---|
 | Date | 2026-12-24 |
-| Time (IST) | 17:42 to (running) |
+| Time (IST) | 17:42 to 18:30 |
 | Model | Claude Opus 5.5 (`claude-opus-5-5`) |
 | Laptop | main laptop, hostname `harsh` |
 | CPU | Intel Core Ultra 7 155H, 16 cores / 22 threads (`lscpu`) |
 | RAM | 22 GiB (MemTotal 24008104 kB) |
 | OS | Ubuntu 24.04.5 LTS, kernel 7.0.0-56-generic, GNOME Shell 46.0, Wayland |
 | Repo | `harshp2008/Win11Clip`, worktree `../Win11Clip-wq-emoji` |
-| Branch | `feat/emoji-clipsync` (draft PR #19, never merged), base `b351048` |
+| Branch | `feat/emoji-clipsync` (draft PR #19, never merged), base `b351048`; the release binary is built from `1b43a27` (later commits are docs only) |
 | Tools | rustc and cargo 1.98.1, node 24.24.0, npm 11.21.3 |
-| Load at start | load average 16.5 (other runs busy), 19 `claude` processes |
+| Load | 16.5 at the start (other runs busy), 2.4 to 4.3 during the full test runs; 19 `claude` processes. No timing was measured, so no QUIET window was taken |
 
 ## What Harsh reported
 
@@ -153,6 +153,65 @@ with a `sudo` that always refuses. Documented in
 [../install-test-build.md](../install-test-build.md) ("Installing through the gateway").
 Undo: `git revert 6ca18f1` (back to the sudo-only script).
 
+## Part 6: full checks
+
+| Suite | Result | Time |
+|---|---|---|
+| `scripts/cargo-test-sandboxed.sh --no-fail-fast` | **179 passed, 1 failed (B27, known, machine-dependent), 1 ignored** (live clipsync test, needs a group); lib 137 + 1 failed, bin 4, clipsync_feed 5, clipsync_notify 14, ipc_args 1, naming 18 | 11 s warm |
+| `cargo fmt --check`, `cargo clippy --tests --locked -- -D warnings` | clean | |
+| `npm run lint` (tsc + eslint, 0 warnings) | clean | |
+| `prettier --check` | my one slip in `SettingsApp.tsx` fixed (`1b43a27`); `ClipsyncPendingTile.tsx`, `SetupWizard.tsx`, `symbolService.ts` were already unformatted at the base, left alone | |
+| GUI harness, all 25 scenarios, final binary `87294193…` | run 1: 24/25 (`emoji_single`: the click landed on the first history item, see Bugs); run 2: **25/25** | 218 s, 198 s |
+| `emoji_single` repeated | 5/5 and 10/10 on the final binary; 10/10 on `a6124c8a` | |
+| new real-path scenarios on `a6124c8a` / final | `emoji_multi_classless` FAIL / PASS, `click_away_classless` FAIL / PASS | |
+| with all 24 of Harsh's extensions (`W11C_EXTRA_EXTENSIONS=enabled`) | 3/3 | 28 s |
+| `scripts/test-install-test-build.sh` | 28/28 (twice) | 3 s |
+
+Counts: Rust 179 (176 before this run, +2 window-list tests, +1 settings test); GUI 25 scenarios
+(17 before, +2 class-less window, +6 item menu and Ctrl paths); install script 28 checks (new).
+
+## Part 7: release binary
+
+`npm run build`, then `cargo build --release --locked` in `src-tauri`, from `1b43a27`:
+`src-tauri/target/release/win11clip-bin`, sha256
+`87294193aeb1d23b1eb7ab6c0698b1e63df9de767937882c8374bf044c0a208c`. Not installed (Duet does
+that with a backup, see the report). The build Harsh tried (`a6124c8a…`) was kept for the
+before runs in this session's scratch folder only.
+
+## Bugs
+
+| # | State | Bug |
+|---|---|---|
+| Win11Clip B32 | fixed `f5c8c3b` | window-calls `List` with a `null` class or title (UScreen's `evdi_helper`) failed to parse: keep-open fell back to paste-and-close; also broke saving the target, B30's click-away and MakeAbove through window-calls |
+| Win11Clip B29 | closed `e5f6f15`: removed at Harsh's request | "Close on Background Typing" did nothing |
+| B27 | open, known | `test_is_adaptive_dock_installed` depends on the machine |
+| observation (no number) | seen once, not reproduced | `emoji_single` in the first full run: the click meant for the first emoji pasted the first history item, so the popup was showing the clipboard tab. 1 of 17 runs on the final binary, 0 of 10 on `a6124c8a`; that path (`show_tab`, the show gate) was not changed in this run. If it comes back: keep the sandbox (`--keep`) and look at `emoji_single-*-open1-emoji.png` |
+| test-only | fixed in the scenario | `menu_actions` pinned first; the new "Pinned" headers moved the rows (not an app bug) |
+
+## Choices, and how to undo each (summary)
+
+| Choice | Undo |
+|---|---|
+| B32: `null` reads as default, an unreadable window is skipped | revert `f5c8c3b` |
+| GUI harness: class-less window, Harsh's settings copy, `W11C_EXTRA_EXTENSIONS`, fake clipsync socket, `shots.py` | test-only; revert the `scripts/gui-test/` hunks |
+| Item menu, Ctrl+click, overlay (details in part 2) | revert `f57b6e2` |
+| "Close on Background Typing" removed | revert `e5f6f15` |
+| `SingleMainWindow=true` | revert `d4cfb37` |
+| Install script: sudo -n or print the root step; `--root-step`, `--restart` | revert `6ca18f1` |
+
+**Revert this run:** `git revert --no-edit b351048..HEAD` on the branch (or do not merge PR
+#19). Nothing on this laptop was changed: Harsh's running Win11Clip (pid 1529071), its settings,
+history, extensions and clipsync were only read (one read-only `List` call to window-calls).
+Every `/tmp/w11c-sandbox.*` this run made was removed; two that were not this run's were left.
+
+## NEEDS_HARSH
+
+- Try the new build after Duet installs it (commands in the report, and
+  [../install-test-build.md](../install-test-build.md)): several emojis in a row with UScreen
+  running; hover an item ("…" over the corner, text full width); "…" and right-click menus;
+  Ctrl+click and Ctrl+Enter with clipsync.
+- Nothing in this run waits on a decision.
+
 ## Running status
 
 ### Done
@@ -163,14 +222,16 @@ Undo: `git revert 6ca18f1` (back to the sudo-only script).
 - [x] Part 3 "Close on Background Typing" removed (`e5f6f15`), B29 closed
 - [x] Part 4 `SingleMainWindow=true` (`d4cfb37`)
 - [x] Part 5 install script through the gateway (`6ca18f1`)
+- [x] Part 6 full checks; part 7 release binary `87294193…`; part 8 docs, STATUS, PR description
 
 ### To do
 
-- [ ] Part 6 full checks; part 7 release build; part 8 docs, PR
+- [ ] Harsh tries the installed build (NEEDS_HARSH)
 
 ### Bugs
 
-| # | State | Bug |
-|---|---|---|
-| Win11Clip B29 | closed `e5f6f15`: removed at Harsh's request | "Close on Background Typing" did nothing |
-| Win11Clip B32 | fixed `f5c8c3b` | window-calls `List` with a `null` class or title (UScreen's `evdi_helper`) fails to parse: keep-open falls back to paste-and-close |
+See "Bugs" above.
+
+## Tracker entry
+
+Written to `~/Documents/project-tracker.md` on this laptop (main, hostname `harsh`).
