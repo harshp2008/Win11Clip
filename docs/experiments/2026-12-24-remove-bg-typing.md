@@ -50,15 +50,43 @@ while UScreen runs: saving the target window (B24's fix), the B30 click-away che
 through window-calls and the focus steal on show. Ordinary pastes still work because hiding the
 popup returns focus to the window underneath anyway.
 
+### Fix (`f5c8c3b`)
+
+`WcWindow`'s fields read `null` as their default (`null_as_default`), and `parse_window_list`
+reads the list window by window, so one window it still cannot read is skipped (logged) instead
+of hiding all the others. Nothing else changed: the keep-open sequence was right, it just never
+got a window list.
+
+### Proof: fails before, passes after, on a path like his session
+
+| Test | On `a6124c8a` (the build he tried) | After the fix |
+|---|---|---|
+| unit `a_window_without_class_or_title_does_not_hide_the_others` (his List, titles shortened) | FAILED: `invalid type: null, expected a string` | ok |
+| unit `one_unreadable_window_is_skipped_not_the_whole_list` | FAILED | ok |
+| nested shell `emoji_multi_classless` (class-less override-redirect window from `classless.py`, a copy of his settings file) | FAIL: emoji 1 arrives, then the popup hides; app log `[KeepOpen] NotPossible("no saved target window")` after `JSON parse error` | PASS 11/11 checks |
+| nested shell `click_away_classless` | FAIL: click on another window leaves the popup open (B30 again) | PASS |
+| `emoji_multi` (no class-less window) | PASS (why the first run missed it) | PASS |
+| the two scenarios plus `emoji_keyboard` with **all 24 of his enabled extensions** loaded in the nested shell (`W11C_EXTRA_EXTENSIONS=enabled`) | | 3/3 PASS |
+
+In the nested window list the class-less window looks exactly like his: `frame_type 7`,
+`window_type 15`, `wm_class null`, `title null`.
+
+Runtime check of the setting: with his settings file (no `keep_open_after_picker_paste` key)
+the app took the keep-open path (the popup stayed open, three `ignore-next` for three emojis),
+so the key defaults to on at runtime too.
+
+What the scenario cannot cover: the real Super+. binding and spawn-at's placement (the harness
+sends `--emoji` itself), and real mouse hardware. The cause sits below both: every List call.
+
 ## Running status
 
 ### Done
 
 - [x] Part 1 diagnosis (above)
+- [x] Part 1 fix, unit tests, nested-shell scenarios with a class-less window (`f5c8c3b`)
 
 ### To do
 
-- [ ] Part 1 fix, unit test, nested-shell scenario with a class-less window
 - [ ] Part 2 Send button out of the row, overflow menu, Ctrl+click, keyboard
 - [ ] Part 3 remove "Close on Background Typing"
 - [ ] Part 4 `SingleMainWindow=true` in the repo's desktop files
@@ -69,4 +97,4 @@ popup returns focus to the window underneath anyway.
 
 | # | State | Bug |
 |---|---|---|
-| Win11Clip B32 | found | window-calls `List` with a `null` class or title (UScreen's `evdi_helper`) fails to parse: keep-open falls back to paste-and-close |
+| Win11Clip B32 | fixed `f5c8c3b` | window-calls `List` with a `null` class or title (UScreen's `evdi_helper`) fails to parse: keep-open falls back to paste-and-close |
