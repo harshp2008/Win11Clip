@@ -560,7 +560,7 @@ const MAY_SAY_CLIPBOARD_HISTORY: &[(&str, &str)] = &[
     ("README.md", "the upgrade section"),
     ("src-tauri/tests/naming.rs", "this test"),
     ("LICENSE", "the upstream copyright line"),
-    ("src/SettingsApp.tsx", "names the feature Super+V opens ('Open Clipboard History', next to 'Open Emoji Picker'), not the app"),
+    ("src/components/settings/KeyboardShortcutsSection.tsx", "names the feature Super+V opens ('Open Clipboard History', next to 'Open Emoji Picker'), not the app"),
 ];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
