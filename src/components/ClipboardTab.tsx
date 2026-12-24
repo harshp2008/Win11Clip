@@ -428,7 +428,7 @@ export function ClipboardTab(props: {
                     isCompact={isCompact}
                     enableSmartActions={settings.enable_smart_actions}
                     enableUiPolish={settings.enable_ui_polish}
-                onSendToDevices={canSend ? sendToDevices : undefined}
+                    onSendToDevices={canSend ? sendToDevices : undefined}
                   />
                 ))}
               {unpinnedItems.length > 0 && (
@@ -458,7 +458,7 @@ export function ClipboardTab(props: {
                     isCompact={isCompact}
                     enableSmartActions={settings.enable_smart_actions}
                     enableUiPolish={settings.enable_ui_polish}
-                onSendToDevices={canSend ? sendToDevices : undefined}
+                    onSendToDevices={canSend ? sendToDevices : undefined}
                   />
                 )
               })}
@@ -497,7 +497,7 @@ export function ClipboardTab(props: {
             isDark ? 'text-white/40' : 'text-black/40'
           )}
         >
-          Hold Shift to paste in terminal
+          Hold Shift to paste in terminal{canSend ? ' · Ctrl+click sends to devices' : ''}
         </div>
       )}
     </>

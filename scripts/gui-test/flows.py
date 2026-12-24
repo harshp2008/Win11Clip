@@ -19,11 +19,16 @@ from harness import CONFIG, DATA, HERE, OUT, SANDBOX, Session, wait_for
 # Popup layout (offsets from the popup's top left corner, 360x480 window).
 TABS = {"clipboard": (35, 43), "symbols": (82, 43), "emoji": (127, 43), "kaomoji": (173, 43)}
 HISTORY_ROWS = [(180, 157), (180, 213), (180, 282)]
+# The "..." button of the first item (it shows while the pointer is over the item).
+MORE_BUTTON = (330, 147)
 EMOJI_FIRST = (33, 169)
 EMOJI_PITCH = 42
 FIRST_ROW_EMOJI = ["😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂"]
 
 KEY_ENTER, KEY_ESC, KEY_SHIFT, KEY_TAB, KEY_RIGHT = 28, 1, 42, 15, 106
+KEY_CTRL, KEY_DOWN, KEY_UP, KEY_V = 29, 108, 103, 47
+# Entries of the item menu opened from MORE_BUTTON (offsets from the popup's corner).
+MENU_ROWS = [(220, 180), (220, 208), (220, 235)]
 
 # An 8x6 red PNG.
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC"
@@ -78,7 +83,7 @@ class Flow:
     def __init__(self, s: Session, check: Check):
         self.s, self.check = s, check
 
-    def start(self, target="gtk4", settings=None):
+    def start(self, target="gtk4", settings=None, clipsync=False, history=None):
         # Each scenario starts from a fresh app state (emoji recents would move the grid).
         for folder in (DATA, CONFIG):
             shutil.rmtree(folder, ignore_errors=True)
@@ -87,7 +92,9 @@ class Flow:
         fake.chmod(0o755)
         (OUT / "clipsync.log").write_text("")
         self.t = self.s.target(target)
-        self.s.start_app("--background", history=HISTORY, settings=settings or {})
+        env = {"CLIPSYNC_CONTROL_SOCKET": self.s.fake_clipsync()} if clipsync else {}
+        self.s.start_app("--background", history=HISTORY if history is None else history,
+                         settings=settings or {}, **env)
         time.sleep(3.5)
         self.toasts0 = len(self.s.toasts())
 
@@ -110,14 +117,52 @@ class Flow:
             raise RuntimeError("the popup is not open")
         return p["x"] + dx, p["y"] + dy
 
-    def click_popup(self, dx, dy, shift=False):
+    def click_popup(self, dx, dy, shift=False, ctrl=False, button=1):
         x, y = self.at(dx, dy)
-        if shift:
-            self.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_SHIFT}, 1)")
-        self.s.click(x, y)
-        if shift:
+        mods = [k for k, on in ((KEY_SHIFT, shift), (KEY_CTRL, ctrl)) if on]
+        for key in mods:
+            self.s.eval(f"T.keyboard.notify_key(T.now(), {key}, 1)")
+        if button == 1:
+            self.s.click(x, y)
+        else:
+            self.s.move(x, y)
             time.sleep(0.05)
-            self.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_SHIFT}, 0)")
+            self.s.eval(f"T.pointer.notify_button(T.now(), {button}, 1)")
+            time.sleep(0.03)
+            self.s.eval(f"T.pointer.notify_button(T.now(), {button}, 0)")
+        if mods:
+            time.sleep(0.05)
+            for key in mods:
+                self.s.eval(f"T.keyboard.notify_key(T.now(), {key}, 0)")
+
+    def hover_first_item(self):
+        x, y = self.at(*HISTORY_ROWS[0])
+        self.s.move(x - 4, y)
+        time.sleep(0.1)
+        self.s.move(x, y)
+        time.sleep(0.4)
+
+    def open_menu(self):
+        """The first item's "..." menu, the way a mouse gets there."""
+        self.hover_first_item()
+        self.click_popup(*MORE_BUTTON)
+        time.sleep(0.5)
+
+    def sends(self):
+        return [line for _t, line in getattr(self.s, "clipsync_requests", []) if line == "send"]
+
+    def saved_history(self):
+        try:
+            return json.loads((DATA / "history.json").read_text())
+        except (OSError, ValueError):
+            return []
+
+    def clipboard_into_target(self):
+        """Pastes whatever is on the clipboard into the target with the shell's own keyboard."""
+        self.t.focus()
+        time.sleep(0.2)
+        self.s.key(KEY_CTRL, KEY_V)
+        return self.t.wait_text(lambda x: x != "", 3)
 
     def emoji(self, col, row=0):
         self.click_popup(EMOJI_FIRST[0] + EMOJI_PITCH * col, EMOJI_FIRST[1] + 40 * row)
@@ -227,6 +272,113 @@ def click_away_classless(f: Flow):
     time.sleep(0.3)
     f.t.focus()
     f.check("clicking another window closes the popup", f.wait_hidden())
+
+
+def ctrl_click_sends(f: Flow):
+    """Ctrl+click on an item sends it to devices instead of pasting; the popup stays."""
+    f.start(clipsync=True)
+    f.open("clipboard")
+    time.sleep(1.0)  # the feed's snapshot reaches the page
+    f.click_popup(*HISTORY_ROWS[1], ctrl=True)
+    time.sleep(1.0)
+    f.check("clipsync was asked to send once", len(f.sends()) == 1, f.s.clipsync_requests)
+    f.check("nothing was pasted", f.t.text() == "", repr(f.t.text()))
+    f.check("the popup stays open", f.visible())
+    f.check("the sent item is on the clipboard", f.clipboard_into_target() == "W11C-TEST-beta", f.t.text())
+
+
+def ctrl_enter_sends_selected(f: Flow):
+    """Arrow keys select an item, Ctrl+Enter sends that one, Enter pastes."""
+    f.start(clipsync=True)
+    f.open("clipboard")
+    time.sleep(1.0)
+    f.s.key(KEY_DOWN)
+    time.sleep(0.2)
+    f.s.key(KEY_CTRL, KEY_ENTER)
+    time.sleep(1.0)
+    f.check("Ctrl+Enter asks clipsync to send", len(f.sends()) == 1, f.s.clipsync_requests)
+    f.check("Ctrl+Enter pastes nothing", f.t.text() == "", repr(f.t.text()))
+    f.check("the popup stays open after Ctrl+Enter", f.visible())
+    f.check("the selected (second) item was sent", f.clipboard_into_target() == "W11C-TEST-beta", f.t.text())
+
+
+def ctrl_click_without_clipsync_pastes(f: Flow):
+    """Without clipsync there is no Send to devices: Ctrl+click pastes as before."""
+    f.start()
+    f.open("clipboard")
+    f.click_popup(*HISTORY_ROWS[1], ctrl=True)
+    f.check("Ctrl+click pastes", f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
+    f.check("popup hides", f.wait_hidden())
+
+
+def menu_actions(f: Flow):
+    """The "..." menu: Send to devices, Delete, Pin; Escape closes the menu, not the popup.
+    Pin last: a pinned item adds section headers, which moves the rows."""
+    f.start(clipsync=True)
+    f.open("clipboard")
+    time.sleep(1.0)
+    f.open_menu()
+    f.click_popup(*MENU_ROWS[1])  # Send to devices
+    time.sleep(1.0)
+    f.check("menu Send to devices asks clipsync to send", len(f.sends()) == 1, f.s.clipsync_requests)
+    f.check("the popup stays open after Send", f.visible())
+    f.open_menu()
+    f.s.key(KEY_ESC)
+    time.sleep(0.4)
+    f.check("Escape closes the menu, the popup stays", f.visible())
+    f.open_menu()
+    f.click_popup(*MENU_ROWS[2])  # Delete
+    time.sleep(0.6)
+    ids = [i["id"] for i in f.saved_history()]
+    f.check("menu Delete removes the item", "id-1" not in ids and len(ids) == 2, ids)
+    f.check("the popup stays open after Delete", f.visible())
+    f.open_menu()  # now on id-2, the first item
+    f.click_popup(*MENU_ROWS[0])  # Pin
+    time.sleep(0.6)
+    pinned = [i["id"] for i in f.saved_history() if i.get("pinned")]
+    f.check("menu Pin pins the item", pinned == ["id-2"], pinned)
+    f.check("the popup stays open after Pin", f.visible())
+    f.check("nothing was pasted by the menu", f.t.text() == "", repr(f.t.text()))
+    f.s.key(KEY_ESC)
+    f.check("Escape again hides the popup", f.wait_hidden())
+
+
+def menu_without_clipsync(f: Flow):
+    """Without clipsync the menu has Pin and Delete only (Send to devices is hidden)."""
+    f.start()
+    f.open("clipboard")
+    f.open_menu()
+    f.s.key(KEY_DOWN)  # Pin -> the second entry, which is Delete without clipsync
+    time.sleep(0.1)
+    f.s.key(KEY_ENTER)
+    time.sleep(0.6)
+    ids = [i["id"] for i in f.saved_history()]
+    f.check("the second entry is Delete", "id-1" not in ids and len(ids) == 2, ids)
+    f.check("no clipsync request", not getattr(f.s, "clipsync_requests", []))
+
+
+def right_click_menu(f: Flow):
+    """Right-click opens the same menu; keyboard picks an entry; a click elsewhere only closes it."""
+    f.start(clipsync=True)
+    f.open("clipboard")
+    time.sleep(1.0)
+    f.click_popup(*HISTORY_ROWS[0], button=3)
+    time.sleep(0.5)
+    f.check("right-click pastes nothing", f.t.text() == "", repr(f.t.text()))
+    f.s.key(KEY_DOWN)  # Send to devices
+    time.sleep(0.1)
+    f.s.key(KEY_ENTER)
+    time.sleep(1.0)
+    f.check("right-click menu, Down, Enter sends", len(f.sends()) == 1, f.s.clipsync_requests)
+    # Open it again and click another item: the menu closes, nothing is pasted.
+    f.click_popup(*HISTORY_ROWS[0], button=3)
+    time.sleep(0.5)
+    f.click_popup(*HISTORY_ROWS[2])
+    time.sleep(0.8)
+    f.check("a click outside the menu pastes nothing", f.t.text() == "", repr(f.t.text()))
+    f.check("the popup stays open", f.visible())
+    f.click_popup(*HISTORY_ROWS[2])
+    f.check("the next click pastes as usual", f.t.wait_text(lambda x: x == "image 8x6"), f.t.text())
 
 
 def drag_handle(f: Flow):
@@ -398,6 +550,8 @@ SCENARIOS = {fn.__name__: fn for fn in [
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless,
+    ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
+    menu_actions, menu_without_clipsync, right_click_menu,
 ]}
 
 

@@ -754,7 +754,7 @@ function SettingsApp() {
                 <div className="text-sm font-medium">Show clipsync activity</div>
                 <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
                   A placeholder while an image from another device arrives, the device each item
-                  came from, and Send to devices (Ctrl+Enter). Hidden while clipsync is not running.
+                  came from, and Send to devices (Ctrl+click an item, or its … menu). Hidden while clipsync is not running.
                 </div>
               </div>
               <Switch

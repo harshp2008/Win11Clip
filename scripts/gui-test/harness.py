@@ -109,8 +109,9 @@ class Session:
         return self
 
     def __exit__(self, *_):
-        if getattr(self, "_server", None):
-            self._server.close()
+        for server in (getattr(self, "_server", None), getattr(self, "_clipsync_server", None)):
+            if server:
+                server.close()
         for proc in reversed(self.procs):
             if proc.poll() is None:
                 proc.terminate()
@@ -231,6 +232,47 @@ class Session:
                 elif kind == 0 and frame:
                     self.eval("".join(f"T.keyboard.notify_key(T.now(), {c}, {v});" for c, v in frame))
                     frame = []
+
+    # -- a fake clipsync control socket ------------------------------------------
+
+    def fake_clipsync(self):
+        """A control socket like clipsync's: `subscribe` gets a snapshot with one phone, every
+        other request (`ignore-next`, `send`) is answered "0 sent" and recorded in
+        self.clipsync_requests. Pass the returned path as CLIPSYNC_CONTROL_SOCKET."""
+        path = SANDBOX / "clipsync-control.sock"
+        path.unlink(missing_ok=True)
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(str(path))
+        server.listen(8)
+        self.clipsync_requests = []
+        snapshot = {"event": "snapshot", "v": 1, "time": 1,
+                    "you": {"id": "test-laptop", "name": "Test laptop", "kind": "laptop"},
+                    "connected": True, "paused": False, "hub": None,
+                    "devices": [{"id": "test-phone", "name": "Test phone", "kind": "phone", "color": 2,
+                                 "online": True},
+                                {"id": "test-laptop", "name": "Test laptop", "kind": "laptop", "color": 0,
+                                 "online": True, "self": True}],
+                    "rules": {"paused": False, "send_to": {}, "receive_from": {}}}
+        keep = []
+
+        def serve():
+            while True:
+                try:
+                    conn, _ = server.accept()
+                except OSError:
+                    return
+                line = conn.makefile().readline().strip()
+                if line == "subscribe":
+                    conn.sendall((json.dumps(snapshot) + "\n").encode())
+                    keep.append(conn)  # the feed stays open
+                    continue
+                self.clipsync_requests.append((time.monotonic(), line))
+                conn.sendall(b"0 sent\n")
+                conn.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        self._clipsync_server = server
+        return str(path)
 
     # -- the app ---------------------------------------------------------------
 
