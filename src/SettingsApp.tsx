@@ -5,49 +5,16 @@ import { listen } from '@tauri-apps/api/event'
 import { emit } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
 
-import type { UserSettings, CustomKaomoji, BooleanSettingKey } from './types/clipboard'
+import type { UserSettings, CustomKaomoji, BooleanSettingKey, ThemeMode } from './types/clipboard'
 import { FeaturesSection } from './components/FeaturesSection'
 import { Switch } from './components/Switch'
-import { useSystemThemePreference } from './utils/systemTheme'
+import { useThemeMode } from './hooks/useThemeMode'
+import { DEFAULT_SETTINGS } from './utils/defaultSettings'
 import { useRenderingEnv } from './hooks/useRenderingEnv'
 import { useAutostart } from './hooks/useAutostart'
 
 const MIN_HISTORY_SIZE = 1
 const MAX_HISTORY_SIZE = 100_000
-
-const DEFAULT_SETTINGS: UserSettings = {
-  theme_mode: 'system',
-  dark_background_opacity: 0.7,
-  light_background_opacity: 0.7,
-  enable_smart_actions: true,
-  enable_ui_polish: true,
-  enable_dynamic_tray_icon: true,
-  max_history_size: 50,
-  custom_kaomojis: [],
-  ui_scale: 1,
-  auto_delete_interval: 0,
-  auto_delete_unit: 'hours',
-  always_on_top: true,
-  keep_open_after_picker_paste: true,
-  start_at_login: null,
-  tell_clipsync_about_pastes: true,
-  clipsync_command: '',
-  show_clipsync_activity: true,
-}
-
-type ThemeMode = 'system' | 'dark' | 'light'
-
-/**
- * Maps theme mode setting to actual dark mode state.
- * For 'system' mode, delegates to the shared useSystemThemePreference hook.
- */
-function useThemeMode(themeMode: ThemeMode): boolean {
-  const systemPrefersDark = useSystemThemePreference()
-
-  if (themeMode === 'dark') return true
-  if (themeMode === 'light') return false
-  return systemPrefersDark
-}
 
 // --- Icons Components ---
 const MonitorIcon = () => (
