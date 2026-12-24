@@ -1082,13 +1082,30 @@ fn handle_window_moved_for_wayland(
 // --- Background Listeners ---
 
 /// Follows clipsync's status feed and tells the windows when it changes (clipsync_feed.rs).
-fn start_clipsync_feed(app: AppHandle, feed: Arc<Mutex<Feed>>) {
+/// Late credits (a device named after its item was added) are stored with the items.
+fn start_clipsync_feed(
+    app: AppHandle,
+    feed: Arc<Mutex<Feed>>,
+    clipboard_manager: Arc<Mutex<ClipboardManager>>,
+) {
     std::thread::spawn(move || {
         clipsync_feed::follow(
             clipsync_feed::socket_path,
             || CLIPSYNC_FEED_ON.load(Ordering::SeqCst),
             &feed,
-            |view| {
+            |mut view| {
+                let credits = std::mem::take(&mut view.credits);
+                if !credits.is_empty() {
+                    let mut manager = clipboard_manager.lock();
+                    let mut changed = false;
+                    for (id, source) in credits {
+                        println!("[clipsync] item came from {} (late)", source.device_id);
+                        changed |= manager.set_source(&id, source);
+                    }
+                    if changed {
+                        let _ = app.emit("history-sync", &manager.get_history());
+                    }
+                }
                 let _ = app.emit("clipsync-feed", view);
             },
             || false,
@@ -1106,7 +1123,10 @@ fn claim_source(
     let shown_before = feed.view().pending.len();
     let source = feed.claim(kind, std::time::Instant::now());
     if let Some(source) = &source {
-        println!("[clipsync] new {kind:?} item came from {}", source.device_id);
+        println!(
+            "[clipsync] new {kind:?} item came from {}",
+            source.device_id
+        );
     }
     if feed.view().pending.len() != shown_before {
         let _ = app.emit("clipsync-feed", feed.view());
@@ -1153,9 +1173,17 @@ fn start_clipboard_watcher(
 
                         // Try to get HTML content for rich text support
                         let html = manager.get_current_html();
-                        manager.set_next_source(claim_source(&app, &feed, FeedKind::Text));
+                        let source = claim_source(&app, &feed, FeedKind::Text);
+                        let credited = source.as_ref().map(|s| s.device_id.clone());
+                        manager.set_next_source(source);
 
                         if let Some(item) = manager.add_text(text, html) {
+                            feed.lock().note_item(
+                                &item.id,
+                                FeedKind::Text,
+                                credited.as_deref(),
+                                std::time::Instant::now(),
+                            );
                             let _ = app.emit("clipboard-changed", &item);
                         }
                     }
@@ -1167,8 +1195,16 @@ fn start_clipboard_watcher(
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
-                    manager.set_next_source(claim_source(&app, &feed, FeedKind::Image));
+                    let source = claim_source(&app, &feed, FeedKind::Image);
+                    let credited = source.as_ref().map(|s| s.device_id.clone());
+                    manager.set_next_source(source);
                     if let Some(item) = manager.add_image(image_data, hash) {
+                        feed.lock().note_item(
+                            &item.id,
+                            FeedKind::Image,
+                            credited.as_deref(),
+                            std::time::Instant::now(),
+                        );
                         let _ = app.emit("clipboard-changed", &item);
                     }
                 }
@@ -1554,7 +1590,11 @@ fn main() {
                 clipboard_manager.clone(),
                 clipsync_feed.clone(),
             );
-            start_clipsync_feed(app_handle.clone(), clipsync_feed.clone());
+            start_clipsync_feed(
+                app_handle.clone(),
+                clipsync_feed.clone(),
+                clipboard_manager.clone(),
+            );
 
             // Start theme change listener (D-Bus event-based, more efficient than polling)
             {

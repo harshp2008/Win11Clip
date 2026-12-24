@@ -20,6 +20,15 @@
 //! another device that lands while you copy something of the same kind on this computer can be
 //! credited to the wrong one. Image placeholders only appear when the sender's content type is
 //! known (a group can leave `mime` out; then nothing is shown).
+//!
+//! When the feed speaks matters (found in the live check, 2026-12-24): to a device that confirms
+//! delivery (every current clipsync daemon), the hub sends `flow` `dir: "in"` only after the
+//! device applied the clip, so the event can come after the item is already in the history.
+//! Such an event carries `clip`; it never opens a placeholder, and it credits a history item of
+//! its kind added in the last [`LATE_WINDOW`] instead ([`Feed::note_item`], [`View::credits`]).
+//! A placeholder before arrival needs an earlier signal: `flow in` without `clip` (a device that
+//! does not confirm), or the proposed `incoming` event (clipsync's image announce on the feed,
+//! `{"event":"incoming","v":1,"from":ID,"mime":TYPE,"bytes":N}`; not in clipsync yet).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -42,6 +51,8 @@ pub const IMAGE_TIMEOUT_MAX: Duration = Duration::from_secs(60);
 pub const FAILED_KEEP: Duration = Duration::from_secs(60);
 /// At most this many arrivals are tracked; the oldest go first.
 pub const MAX_PENDING: usize = 8;
+/// A history item added this long before a late `flow in` can still be credited to it.
+pub const LATE_WINDOW: Duration = Duration::from_secs(5);
 
 /// The device an item came from, as stored with the item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -105,6 +116,12 @@ pub struct Pending {
     started: Instant,
     #[serde(skip)]
     failed_at: Option<Instant>,
+    /// A placeholder on screen (an early signal), not only something to credit.
+    #[serde(skip)]
+    shown: bool,
+    /// Opened by an `incoming` announce; the `flow in` for it is still to come.
+    #[serde(skip)]
+    announced: bool,
 }
 
 impl Pending {
@@ -126,6 +143,23 @@ pub struct View {
     pub devices: Vec<Device>,
     /// Image placeholders only, oldest first.
     pub pending: Vec<Pending>,
+    /// History items (by id) that a late event credited to a device; the app stores them.
+    #[serde(skip)]
+    pub credits: Vec<(String, ItemSource)>,
+}
+
+/// A history item added lately, kept for [`LATE_WINDOW`] for a late `flow in`.
+#[derive(Debug)]
+struct Recent {
+    item_id: String,
+    kind: Kind,
+    at: Instant,
+    /// The device it was credited to, if any.
+    credited: Option<String>,
+    /// Credited from an `incoming` announce: the device's confirmed `flow in` is still to come.
+    awaits_flow: bool,
+    /// Copied on this computer: clipsync sent it out (`flow out`), so it came from nowhere.
+    local: bool,
 }
 
 /// The state built from the feed. Pure: no sockets and no clocks of its own.
@@ -138,6 +172,12 @@ pub struct Feed {
     devices: HashMap<String, Device>,
     pending: Vec<Pending>,
     next_id: u64,
+    recent: Vec<Recent>,
+    credits: Vec<(String, ItemSource)>,
+    /// Whether the last [`Feed::claim`] took an announced arrival (see `Recent::awaits_flow`).
+    last_claim_announced: bool,
+    /// `flow out` events not yet matched to a local history item.
+    outs: Vec<(Kind, Instant)>,
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -157,10 +197,113 @@ impl Feed {
             pending: self
                 .pending
                 .iter()
-                .filter(|p| p.kind == Kind::Image)
+                .filter(|p| p.shown && p.kind == Kind::Image)
                 .cloned()
                 .collect(),
+            credits: Vec::new(),
         }
+    }
+
+    /// [`Feed::view`] with the credits made since the last call.
+    pub fn take_view(&mut self) -> View {
+        let mut view = self.view();
+        view.credits = std::mem::take(&mut self.credits);
+        view
+    }
+
+    /// The app added a history item of `kind` (after [`Feed::claim`]), credited or not.
+    pub fn note_item(&mut self, item_id: &str, kind: Kind, credited: Option<&str>, now: Instant) {
+        self.recent
+            .retain(|r| now.duration_since(r.at) <= LATE_WINDOW);
+        let awaits_flow = credited.is_some() && std::mem::take(&mut self.last_claim_announced);
+        self.outs
+            .retain(|(_, at)| now.duration_since(*at) <= LATE_WINDOW);
+        let local = credited.is_none()
+            && match self
+                .outs
+                .iter()
+                .position(|(k, _)| *k == kind || *k == Kind::Unknown)
+            {
+                Some(i) => {
+                    self.outs.remove(i);
+                    true
+                }
+                None => false,
+            };
+        self.recent.push(Recent {
+            item_id: item_id.to_owned(),
+            kind,
+            at: now,
+            credited: credited.map(str::to_owned),
+            awaits_flow,
+            local,
+        });
+        if self.recent.len() > MAX_PENDING {
+            self.recent.remove(0);
+        }
+    }
+
+    /// A clip from `from`: credits a recent history item when there is one, else waits for it
+    /// (on screen when `early`). Returns true when the view or the credits changed.
+    fn arrival(
+        &mut self,
+        event: &Value,
+        from: String,
+        early: bool,
+        announce: bool,
+        now: Instant,
+    ) -> bool {
+        let mime = text(event, "mime");
+        let kind = Kind::of(mime.as_deref());
+        let fits = |k: Kind| k == kind || kind == Kind::Unknown;
+        self.recent
+            .retain(|r| now.duration_since(r.at) <= LATE_WINDOW);
+        if !announce {
+            // An image already announced: this is its flow, not a second image.
+            if let Some(p) = self
+                .pending
+                .iter_mut()
+                .find(|p| p.announced && p.source.device_id == from && fits(p.kind))
+            {
+                p.announced = false;
+                return false;
+            }
+            // The confirmation of an item credited from its announce.
+            if let Some(i) = self.recent.iter().position(|r| {
+                r.awaits_flow && fits(r.kind) && r.credited.as_deref() == Some(from.as_str())
+            }) {
+                self.recent.remove(i);
+                return false;
+            }
+            // The newest: a confirmation follows its own clip within moments.
+            if let Some(i) = self
+                .recent
+                .iter()
+                .rposition(|r| fits(r.kind) && r.credited.is_none() && !r.local)
+            {
+                let r = self.recent.remove(i);
+                self.credits.push((r.item_id, self.source(&from)));
+                return true;
+            }
+        }
+        self.next_id += 1;
+        let shown = early && kind == Kind::Image;
+        self.pending.push(Pending {
+            id: self.next_id,
+            source: self.source(&from),
+            kind,
+            mime,
+            bytes: event.get("bytes").and_then(Value::as_u64).unwrap_or(0),
+            state: State::Arriving,
+            started: now,
+            failed_at: None,
+            shown,
+            announced: announce,
+        });
+        if self.pending.len() > MAX_PENDING {
+            self.pending.remove(0);
+        }
+        shown
     }
 
     pub fn is_available(&self) -> bool {
@@ -273,23 +416,37 @@ impl Feed {
                 let Some(from) = text(&event, "from") else {
                     return false;
                 };
-                let mime = text(&event, "mime");
-                let kind = Kind::of(mime.as_deref());
-                self.next_id += 1;
-                self.pending.push(Pending {
-                    id: self.next_id,
-                    source: self.source(&from),
-                    kind,
-                    mime,
-                    bytes: event.get("bytes").and_then(Value::as_u64).unwrap_or(0),
-                    state: State::Arriving,
-                    started: now,
-                    failed_at: None,
-                });
-                if self.pending.len() > MAX_PENDING {
-                    self.pending.remove(0);
+                // With `clip` the device confirmed it: the clip has landed already.
+                let early = event.get("clip").is_none();
+                self.arrival(&event, from, early, false, now)
+            }
+            Some("flow") if event.get("dir").and_then(Value::as_str) == Some("out") => {
+                // A copy made here went out: its history item is not from another device.
+                let kind = Kind::of(text(&event, "mime").as_deref());
+                let fits = |k: Kind| k == kind || kind == Kind::Unknown;
+                self.recent
+                    .retain(|r| now.duration_since(r.at) <= LATE_WINDOW);
+                match self
+                    .recent
+                    .iter_mut()
+                    .rev()
+                    .find(|r| fits(r.kind) && r.credited.is_none() && !r.local)
+                {
+                    Some(r) => r.local = true,
+                    None => {
+                        self.outs.push((kind, now));
+                        if self.outs.len() > MAX_PENDING {
+                            self.outs.remove(0);
+                        }
+                    }
                 }
-                kind == Kind::Image
+                false
+            }
+            Some("incoming") => {
+                let Some(from) = text(&event, "from") else {
+                    return false;
+                };
+                self.arrival(&event, from, true, true, now)
             }
             _ => false,
         }
@@ -307,7 +464,9 @@ impl Feed {
             };
             fits && fresh
         })?;
-        Some(self.pending.remove(index).source)
+        let pending = self.pending.remove(index);
+        self.last_claim_announced = pending.announced;
+        Some(pending.source)
     }
 
     /// Ages the arrivals: an image past its deadline fails, a failure past [`FAILED_KEEP`] and
@@ -316,7 +475,8 @@ impl Feed {
     pub fn tick(&mut self, now: Instant) -> bool {
         let mut changed = false;
         for p in &mut self.pending {
-            if p.kind == Kind::Image
+            if p.shown
+                && p.kind == Kind::Image
                 && p.state == State::Arriving
                 && now.duration_since(p.started) >= p.deadline()
             {
@@ -325,15 +485,15 @@ impl Feed {
                 changed = true;
             }
         }
-        let before = self.pending.len();
-        self.pending.retain(|p| match (p.kind, p.failed_at) {
-            (Kind::Image, Some(at)) => now.duration_since(at) < FAILED_KEEP,
-            (Kind::Image, None) => true,
-            (Kind::Text, _) => now.duration_since(p.started) <= TEXT_WINDOW,
-            (Kind::Unknown, _) => now.duration_since(p.started) <= IMAGE_TIMEOUT_MAX,
+        let shown_before = self.pending.iter().filter(|p| p.shown).count();
+        self.pending.retain(|p| match (p.shown, p.failed_at) {
+            (true, Some(at)) => now.duration_since(at) < FAILED_KEEP,
+            (true, None) => true,
+            // Hidden: only waits for the watcher to see the item.
+            (false, _) => now.duration_since(p.started) <= TEXT_WINDOW,
         });
-        let dropped_image = self.pending.len() != before;
-        changed || dropped_image
+        let shown_after = self.pending.iter().filter(|p| p.shown).count();
+        changed || shown_after != shown_before
     }
 
     /// The user closed a failure (or a placeholder).
@@ -404,8 +564,12 @@ pub fn follow(
         let path = if enabled() { socket() } else { None };
         let stream = path.as_deref().and_then(|p| UnixStream::connect(p).ok());
         let Some(stream) = stream else {
-            if feed.lock().set_available(false) {
-                update(feed.lock().view());
+            let gone = {
+                let mut f = feed.lock();
+                f.set_available(false).then(|| f.take_view())
+            };
+            if let Some(view) = gone {
+                update(view);
             }
             failures = failures.saturating_add(1);
             idle(
@@ -420,8 +584,12 @@ pub fn follow(
         if read_ok {
             eprintln!("[clipsync] feed closed; trying again");
         }
-        if feed.lock().set_available(false) {
-            update(feed.lock().view());
+        let gone = {
+            let mut f = feed.lock();
+            f.set_available(false).then(|| f.take_view())
+        };
+        if let Some(view) = gone {
+            update(view);
         }
         // A stream that ended at once (an old daemon without `subscribe`, too many
         // subscribers) counts as a failure; one that ran for a while starts over quickly.
@@ -448,9 +616,12 @@ fn idle(
             return;
         }
         std::thread::sleep((end - now).min(Duration::from_secs(1)));
-        let mut f = feed.lock();
-        if f.tick(Instant::now()) {
-            update(f.view());
+        let view = {
+            let mut f = feed.lock();
+            f.tick(Instant::now()).then(|| f.take_view())
+        };
+        if let Some(view) = view {
+            update(view);
         }
     }
 }
@@ -479,8 +650,8 @@ fn read_stream(
         match reader.read_until(b'\n', &mut line) {
             Ok(0) => return got_snapshot,
             Ok(_) if line.ends_with(b"\n") => {
-                let text = String::from_utf8_lossy(&line);
-                let mut f = feed.lock();
+                let text = String::from_utf8_lossy(&line).into_owned();
+                line.clear();
                 if !got_snapshot {
                     // The first line is the snapshot, or `<code> <message>` when refused.
                     if !text.trim_start().starts_with('{') {
@@ -488,15 +659,19 @@ fn read_stream(
                         return false;
                     }
                     got_snapshot = true;
-                    f.set_available(true);
+                    feed.lock().set_available(true);
                     eprintln!("[clipsync] feed connected");
                 }
-                let changed = f.apply(&text, Instant::now());
-                let ticked = f.tick(Instant::now());
-                if changed || ticked {
-                    update(f.view());
+                // `update` runs with the lock released: the app locks its history in it.
+                let view = {
+                    let mut f = feed.lock();
+                    let changed = f.apply(&text, Instant::now());
+                    let ticked = f.tick(Instant::now());
+                    (changed || ticked).then(|| f.take_view())
+                };
+                if let Some(view) = view {
+                    update(view);
                 }
-                line.clear();
             }
             Ok(_) => {
                 // A partial line (read timed out mid-line); a runaway one must not grow forever.
@@ -510,9 +685,12 @@ fn read_stream(
                     std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                 ) =>
             {
-                let mut f = feed.lock();
-                if f.tick(Instant::now()) {
-                    update(f.view());
+                let view = {
+                    let mut f = feed.lock();
+                    f.tick(Instant::now()).then(|| f.take_view())
+                };
+                if let Some(view) = view {
+                    update(view);
                 }
             }
             Err(_) => return got_snapshot,
@@ -709,6 +887,135 @@ mod tests {
         let id = feed.view().pending[0].id;
         assert!(feed.dismiss(id));
         assert!(!feed.dismiss(id));
+    }
+
+    fn acked(mime: &str) -> String {
+        format!(
+            r#"{{"event":"flow","v":1,"dir":"in","from":"phone-1","mime":{mime},"bytes":9,"time":2,"clip":[2,1,"phone-1"]}}"#
+        )
+    }
+
+    #[test]
+    fn a_confirmed_flow_after_the_item_credits_it_and_shows_nothing() {
+        let (mut feed, now) = fed();
+        assert!(feed.claim(Kind::Image, now).is_none());
+        feed.note_item("item-7", Kind::Image, None, now);
+        assert!(feed.apply(&acked(r#""image/png""#), now + Duration::from_millis(300)));
+        let view = feed.take_view();
+        assert!(
+            view.pending.is_empty(),
+            "no placeholder for a clip that landed"
+        );
+        assert_eq!(view.credits.len(), 1);
+        assert_eq!(view.credits[0].0, "item-7");
+        assert_eq!(view.credits[0].1.name, "Pixel");
+        assert!(
+            feed.take_view().credits.is_empty(),
+            "credits are handed out once"
+        );
+    }
+
+    #[test]
+    fn a_confirmed_flow_before_the_item_is_claimed_but_never_fails() {
+        let (mut feed, now) = fed();
+        assert!(
+            !feed.apply(&acked(r#""image/png""#), now),
+            "nothing on screen"
+        );
+        assert!(feed.view().pending.is_empty());
+        assert_eq!(
+            feed.claim(Kind::Image, now + Duration::from_millis(400))
+                .map(|s| s.device_id),
+            Some("phone-1".into())
+        );
+        // Unclaimed, it just goes away: no false "did not arrive".
+        feed.apply(&acked(r#""image/png""#), now);
+        assert!(!feed.tick(now + IMAGE_TIMEOUT_MAX));
+        assert!(feed.view().pending.is_empty());
+    }
+
+    #[test]
+    fn a_confirmed_flow_credits_the_newest_item_not_a_local_copy_before_it() {
+        let (mut feed, now) = fed();
+        feed.note_item("local", Kind::Text, None, now);
+        feed.note_item("from-phone", Kind::Text, None, now + Duration::from_secs(2));
+        feed.apply(&acked(r#""text/plain""#), now + Duration::from_millis(2300));
+        let credits = feed.take_view().credits;
+        assert_eq!(credits.len(), 1);
+        assert_eq!(credits[0].0, "from-phone");
+    }
+
+    #[test]
+    fn a_confirmed_flow_is_not_credited_to_an_old_item() {
+        let (mut feed, now) = fed();
+        feed.note_item("old", Kind::Text, None, now);
+        feed.apply(
+            &acked(r#""text/plain""#),
+            now + LATE_WINDOW + Duration::from_millis(1),
+        );
+        assert!(feed.take_view().credits.is_empty());
+    }
+
+    fn sent_out(mime: &str) -> String {
+        format!(
+            r#"{{"event":"flow","v":1,"dir":"out","to":["phone-1"],"mime":{mime},"bytes":9,"time":2,"clip":[2,0,"laptop-1"]}}"#
+        )
+    }
+
+    #[test]
+    fn a_local_copy_is_never_credited_whichever_comes_first() {
+        // Found in the live check: an incoming text announced before the watcher saw it was
+        // credited to the local copy made a second before.
+        for out_first in [true, false] {
+            let (mut feed, now) = fed();
+            if out_first {
+                feed.apply(&sent_out(r#""text/plain""#), now);
+                feed.note_item("local", Kind::Text, None, now);
+            } else {
+                feed.note_item("local", Kind::Text, None, now);
+                feed.apply(&sent_out(r#""text/plain""#), now);
+            }
+            let later = now + Duration::from_millis(600);
+            feed.apply(&acked(r#""text/plain""#), later);
+            assert!(
+                feed.take_view().credits.is_empty(),
+                "out first: {out_first}"
+            );
+            assert!(
+                feed.claim(Kind::Text, later).is_some(),
+                "waits for the real item"
+            );
+        }
+    }
+
+    #[test]
+    fn two_confirmed_texts_in_a_row_are_both_credited() {
+        // Found in the live check: the second flow was taken for the first one's echo.
+        let (mut feed, now) = fed();
+        feed.apply(&acked(r#""text/plain""#), now);
+        let first = feed.claim(Kind::Text, now).unwrap();
+        feed.note_item("one", Kind::Text, Some(&first.device_id), now);
+        let later = now + Duration::from_millis(1500);
+        feed.apply(&acked(r#""text/plain""#), later);
+        assert!(
+            feed.claim(Kind::Text, later).is_some(),
+            "the second text is credited too"
+        );
+    }
+
+    #[test]
+    fn an_announce_shows_a_placeholder_and_its_flow_is_not_a_second_one() {
+        let (mut feed, now) = fed();
+        let announce =
+            r#"{"event":"incoming","v":1,"from":"phone-1","mime":"image/png","bytes":3000000}"#;
+        assert!(feed.apply(announce, now));
+        assert_eq!(feed.view().pending.len(), 1);
+        assert!(!feed.apply(&flow(r#""image/png""#, 3000000), now));
+        assert_eq!(feed.view().pending.len(), 1);
+        let source = feed.claim(Kind::Image, now).unwrap();
+        feed.note_item("item-2", Kind::Image, Some(&source.device_id), now);
+        assert!(!feed.apply(&acked(r#""image/png""#), now));
+        assert!(feed.view().pending.is_empty());
     }
 
     #[test]

@@ -36,3 +36,7 @@ src-tauri/WixTools/
 src-tauri/gen/
 
 temp/*
+
+# Test run output
+scripts/gui-test/out/
+scripts/clipsync-live/out/

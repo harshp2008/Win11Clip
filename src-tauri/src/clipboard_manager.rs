@@ -532,6 +532,19 @@ impl ClipboardManager {
         self.history.clone()
     }
 
+    /// Records which device an item came from (clipsync said so after the item was added).
+    /// False when the item is gone or already has a source.
+    pub fn set_source(&mut self, id: &str, source: crate::clipsync_feed::ItemSource) -> bool {
+        match self.history.iter_mut().find(|item| item.id == id) {
+            Some(item) if item.source.is_none() => {
+                item.source = Some(source);
+                self.save_history();
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn get_item(&self, id: &str) -> Option<&ClipboardItem> {
         self.history.iter().find(|item| item.id == id)
     }
