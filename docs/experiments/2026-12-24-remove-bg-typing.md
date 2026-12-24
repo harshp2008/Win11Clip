@@ -78,6 +78,49 @@ so the key defaults to on at runtime too.
 What the scenario cannot cover: the real Super+. binding and spawn-at's placement (the harness
 sends `--emoji` itself), and real mouse hardware. The cause sits below both: every List call.
 
+## Part 2: Send button out of the row (`f57b6e2`, pictures `3ca0f71`)
+
+Checked first (grep; gortex has no text search on this worktree): Ctrl+click was bound nowhere;
+Ctrl+Enter only by the item itself (Send to devices); `Ctrl+F` (search) and `Ctrl+Home/End`
+(picker grids) are unrelated. A keyboard selection already existed: arrow keys move a ringed
+focus (`useHistoryKeyboardNavigation`), Enter pastes it, and since B28 the first item is selected
+when the clipboard tab opens. So nothing had to be added for (d).
+
+What the before pictures showed: the hover buttons sat in a flex column with `opacity-0`, so
+**every** row kept room for them, hovered or not; item text wrapped at about 240 of 360 px.
+
+Built as settled on 24 Dec 17:29: no paper-plane button; the hover controls (smart actions and
+"…") are laid over the item's top right corner on a small card-coloured background; "…" opens
+Pin/Unpin, Send to devices (hint "Ctrl+click", only while clipsync runs) and Delete; right-click
+opens the same menu at the pointer; plain click pastes, Shift+click pastes into a terminal,
+Ctrl+click sends; arrows select, Enter pastes, Ctrl+Enter sends the selection. No sending pane.
+
+Pictures (nested shell, `shots.py`, fake clipsync): `docs/img/rowhover/`, shown in
+[../design/ui-ideas-2026-12.md](../design/ui-ideas-2026-12.md).
+
+| Scenario (fake clipsync control socket in the harness) | Result |
+|---|---|
+| `text_click` (plain click pastes), `terminal_shift` (Shift+click), `text_enter` (Enter) | unchanged, in the full run below |
+| `ctrl_click_sends` | PASS 4/4 |
+| `ctrl_enter_sends_selected` | PASS 4/4 |
+| `ctrl_click_without_clipsync_pastes` | PASS 2/2 |
+| `menu_actions` | first run FAIL: my scenario pinned first, the "Pinned"/"Recent" headers moved the rows, so its next click hit an item (it pasted the image); reordered (Pin last), PASS 9/9 |
+| `menu_without_clipsync` | PASS 2/2 |
+| `right_click_menu` | PASS 5/5 |
+
+### Choices, and how to undo each
+
+| Choice | Undo |
+|---|---|
+| Hover controls laid over the corner (they cover the end of the first line while the pointer is on the item, as in Windows 11) | revert `f57b6e2` (back to the paper-plane row) |
+| The "…" does not show for a keyboard-selected item, only on hover or while its menu is open (else it would always cover the first item's text) | add `group-focus-within:opacity-100` to the overlay in `HistoryItem/index.tsx` |
+| Menu entry is called "Delete" (the old button's tooltip and Windows 11's word) rather than "Remove" | `label` in `menuActions` |
+| A click outside an open menu only closes it (the click is swallowed), as in Windows | `away` in `_ItemMenu.tsx` |
+| Menu key and Shift+F10 also open the menu (keyboard users) | `onKeyDown` in `HistoryItem/index.tsx` |
+| Footer hint "· Ctrl+click sends to devices" while clipsync runs (the ideas doc asked for a visible hint) | `ClipboardTab.tsx` footer |
+| clipsync's answer stays under the item for 2.5 s; "Sending to devices…" while busy | `SendState` in `HistoryItem/index.tsx` |
+| Without clipsync, Ctrl+click pastes like a plain click | `handleClick` |
+
 ## Part 3: "Close on Background Typing" removed (`e5f6f15`)
 
 Gortex (`UserSettings.close_on_typing_when_unfocused`: one result, the field itself) and grep
@@ -116,13 +159,13 @@ Undo: `git revert 6ca18f1` (back to the sudo-only script).
 
 - [x] Part 1 diagnosis (above)
 - [x] Part 1 fix, unit tests, nested-shell scenarios with a class-less window (`f5c8c3b`)
+- [x] Part 2 Send button out of the row, "…" menu, Ctrl+click, right-click; 6 new scenarios; before/after pictures (`f57b6e2`, `3ca0f71`, docs `95db411`)
 - [x] Part 3 "Close on Background Typing" removed (`e5f6f15`), B29 closed
 - [x] Part 4 `SingleMainWindow=true` (`d4cfb37`)
 - [x] Part 5 install script through the gateway (`6ca18f1`)
 
 ### To do
 
-- [ ] Part 2 Send button out of the row, overflow menu, Ctrl+click, keyboard
 - [ ] Part 6 full checks; part 7 release build; part 8 docs, PR
 
 ### Bugs
