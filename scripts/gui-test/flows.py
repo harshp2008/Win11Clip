@@ -598,6 +598,42 @@ def tab_first_frame(f: Flow):
         first_frames(f, old, new, k)
 
 
+def first_show_after_start(f: Flow):
+    """The first Super+. after the app started in the background, as at login (B41). The
+    background start maps the popup for a moment and hides it again; the fallback of that map
+    used to make the hidden content visible, so this first show had no wait and showed
+    WebKit's old picture (the clipboard tab). Found by the real-session test."""
+    f.start(settings=HARSH_SETTINGS, env={"W11C_SHOW_DEBUG": "1"})
+    wait_for(lambda: "Background enforcer finished" in f.s.app_log(), 15, "the background start")
+    time.sleep(1.0)
+    prefix = OUT / f"{f.check.name}-{RUN[0]}-emoji"
+    # The first show after a start is slower: up to 30 frames, so the reveal is in them.
+    f.s.eval(f"T.capture('Win11Clip', 30, {json.dumps(str(prefix))})")
+    f.s.open_tab("emoji", spawn_at=True)
+    # The stage paints only when something changes: take what came until it settles.
+    wait_for(lambda: f.s.eval("return T.captured") >= 1, 8, "the first frame")
+    last, still = -1, 0
+    while still < 4:
+        time.sleep(0.25)
+        now = f.s.eval("return T.captured")
+        still, last = (still + 1, now) if now == last else (0, now)
+    frames = last
+    ref_new = OUT / f"{f.check.name}-{RUN[0]}-ref-emoji.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_new))})")
+    f.s.open_tab("clipboard", spawn_at=True)  # in place: the clipboard tab, for comparison
+    time.sleep(1.0)
+    ref_old = OUT / f"{f.check.name}-{RUN[0]}-ref-clipboard.png"
+    f.s.eval(f"return T.windowImage('Win11Clip', {json.dumps(str(ref_old))})")
+    labels = [frame_label(f"{prefix}-{i}.png", ref_old, ref_new) for i in range(frames)]
+    print("      frames: " + ", ".join(labels))
+    shown = [label for label in labels if label != "blank"]
+    f.check("first visible frame is the emoji tab", shown[:1] == ["new"], labels)
+    f.check("no frame of the clipboard tab", "old" not in labels, labels)
+    log = f.s.app_log()
+    f.check("the start's hidden map did not make the content visible",
+            "content opacity 1 (fallback)" not in log.split("window.show() called")[0], "")
+
+
 def tab_first_frame_direct(f: Flow):
     """The same without spawn-at (the second instance started directly)."""
     f.start(settings=HARSH_SETTINGS)
@@ -689,6 +725,7 @@ SCENARIOS = {fn.__name__: fn for fn in [
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms, tab_first_frame,
     tab_first_frame_direct,
+    first_show_after_start,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
     menu_actions, menu_without_clipsync, right_click_menu,
 ]}
