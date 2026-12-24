@@ -13,7 +13,7 @@ export interface SectionHeaderProps {
 }
 
 /**
- * Shared component for section headers like "Trending GIFs" and "Recently used"
+ * Shared component for section headers such as "Recently used" in the pickers
  */
 export function SectionHeader({ icon, label, rightContent, className }: SectionHeaderProps) {
   return (

@@ -70,7 +70,6 @@ export interface ClipsyncView {
 }
 
 /** Active tab in the UI */
-// export type ActiveTab = 'clipboard' | 'gifs' | 'emoji' | 'kaomoji' | 'symbols'
 export type ActiveTab = 'clipboard' | 'emoji' | 'kaomoji' | 'symbols'
 
 /** Theme mode */

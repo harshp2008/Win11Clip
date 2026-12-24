@@ -304,9 +304,6 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
           />
         )
 
-      // case 'gifs':
-      //   return <GifPicker isDark={isDark} opacity={secondaryOpacity} />
-
       case 'kaomoji':
         return (
           <KaomojiPicker
@@ -364,11 +361,8 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         ref={contentContainerRef}
         className={clsx(
           'flex-1',
-          // Only use scrollbar for non-emoji/gif/kaomoji tabs, they have their own virtualized scrolling or containers
-          activeTab === 'emoji' ||
-            // activeTab === 'gifs' ||
-            activeTab === 'kaomoji' ||
-            activeTab === 'symbols'
+          // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
+          activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
             ? 'overflow-hidden'
             : 'overflow-y-auto scrollbar-win11'
         )}
