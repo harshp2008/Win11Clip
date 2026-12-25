@@ -7,7 +7,7 @@ item 4 of the paused round 3 run (`win11clip-bugs-round3`). The result is the sp
 | | |
 |---|---|
 | Date | 2026-12-25 |
-| Time (IST) | 12:34 to (running) |
+| Time (IST) | 12:34 to 12:50 |
 | Model | Claude Opus 5.5 (`claude-opus-5-5`) |
 | Laptop | main laptop, hostname `harsh` |
 | CPU | Intel Core Ultra 7 155H, 16 cores / 22 threads (`lscpu`) |
@@ -61,8 +61,8 @@ So the Win+V panel is **360 × 400 DIPs** (effective pixels, scaled with the dis
 
 ### Measured screenshots
 
-Measured with Pillow (the script is in this record's To do: not kept in the repo; the numbers
-are below). Both pictures are from the mod's MIT repo
+Measured with a short Pillow script that finds edges against the panel's background colour
+(not kept; the numbers are below). Both pictures are from the mod's MIT repo
 [jayll1303/WindowsClipboardMods/images](https://github.com/jayll1303/WindowsClipboardMods/tree/main/images),
 linked here and not copied.
 
@@ -134,11 +134,35 @@ Written as targets in the spec; nothing is built in this run.
 - [x] Read Win11Clip's popup size, row CSS and image row (`fix/ux-round2`)
 - [x] Read his display scale, text scaling and `ui_scale` (read only)
 
-## To do
+- [x] Spec [../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md) with two SVG
+      sketches at 1:1 (`docs/design/img/layout-popup-size.svg`, `layout-image-rows.svg`), made
+      by `docs/design/mocks/layout_sketches.py`, which also holds the sizing rule as code
+      (`thumb_geometry`); checked by rendering both with rsvg-convert and looking at them
+- [x] STATUS (done, to do, B42, B43), docs index. The README needed no change: no behaviour or
+      command changed, and it links the docs index
+- [x] Pushed, draft PR, report
 
-- [ ] Spec with SVG sketches in `docs/design/`
-- [ ] Docs index, STATUS, README
-- [ ] Push, draft PR, report
+## To do (for round 3)
+
+- [ ] Step 0 of the spec: one screenshot of the real-session test instance, to see whether
+      GNOME's 1.25 text scaling reaches the popup
+- [ ] Backend: thumbnail and `has_alpha` (B43), with its tests
+- [ ] UI: 360 × 400 popup, image rows, compact image row (B42); `thumbGeometry` unit test;
+      layout test with the eight pictures, dark and light; before and after screenshots
+
+## Counts
+
+No tests were run (docs only, light run). Sources read: 3 Microsoft pages (none give a size),
+1 mod source file, 2 PRs; 4 screenshots downloaded and 2 measured. Commits on this branch: 5.
+
+## NEEDS_HARSH
+
+None that blocks. An optional taste check: blurred copy or plain colour beside tall pictures
+(spec, last section; first two rows of `layout-image-rows.svg`). The blur is the default.
+
+## Revert
+
+Docs only. Close the PR, or `git revert` the branch's commits; nothing else to undo.
 
 ## Bugs found
 
