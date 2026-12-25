@@ -9,10 +9,11 @@
 | [release-notes/](release-notes/index.md) | what changed in each release, and what is not released yet |
 | [design/ui-ideas-2026-12.md](design/ui-ideas-2026-12.md) | UI ideas with mock screenshots; what was built and what is proposed |
 | [design/send-flow-2026-12.md](design/send-flow-2026-12.md) | two proposed smoother Send-to-devices flows, with mockups (not built) |
+| [design/layout-spec-2026-12.md](design/layout-spec-2026-12.md) | the Windows 11 Win+V panel's size and the target popup size and image rows for round 3, with SVG sketches (not built) |
 | [testing/gui-tests.md](testing/gui-tests.md) | paste-flow and layout tests in a headless nested GNOME Shell |
 | [testing/real-session.md](testing/real-session.md) | a separate test instance on the real GNOME session, kept away from the installed app |
 | [testing/clipsync-live.md](testing/clipsync-live.md) | clipsync integration against a throwaway clipsync group |
 | [experiments/STATUS.md](experiments/STATUS.md) | running status: done, to do, bugs (Win11Clip Bnn) |
 | [experiments/](experiments/) | dated records of investigations and work runs |
 
-Pictures live in `img/` (README and clipsync; `img/ux-round2/`: before and after of the ux-round2 fixes) and `design/img/` (UI ideas, Send flow).
+Pictures live in `img/` (README and clipsync; `img/ux-round2/`: before and after of the ux-round2 fixes) and `design/img/` (UI ideas, Send flow, layout sketches; the SVGs are made by `design/mocks/layout_sketches.py`).

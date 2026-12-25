@@ -7,7 +7,8 @@ Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosi
 [2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
 [2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md) and
 [2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
-[2026-12-24-ux-round2.md](2026-12-24-ux-round2.md).
+[2026-12-24-ux-round2.md](2026-12-24-ux-round2.md) and
+[2026-12-25-layout-research.md](2026-12-25-layout-research.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -42,9 +43,16 @@ other things.
       menu flips and stays inside (B40), also on the first show after login (B41), install.sh logs out without killing processes (B35);
       Send-flow proposals with mockups ([../design/send-flow-2026-12.md](../design/send-flow-2026-12.md));
       real-session test instance ([../testing/real-session.md](../testing/real-session.md))
+- [x] 2026-12-25, branch `docs/layout-research` (on `fix/ux-round2`, docs only): the Windows 11
+      Win+V panel is 360 × 400 (max 360 × 418); layout spec for round 3: a 360 × 400 popup, image
+      rows without the generic icon, a full-width thumbnail frame, the pixel size in the footer
+      ([../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md))
 
 ## TO-DO
 
+- [ ] Round 3 builds the layout spec ([../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md)):
+      step 0 (does GNOME's 1.25 text scaling reach the popup?), the thumbnail backend (B43), then
+      the 360 × 400 popup and the image rows (B42)
 - [ ] **Harsh's Win11Clip was not running at 03:07 on 25 Dec** (last seen 23:35, cause not
       found; the ux-round2 record says what was checked). Start it (`win11clip &`) or install
       the build below, whose third step starts it.
@@ -93,3 +101,5 @@ other things.
 | B39 | fixed in `cba8d24`, not installed | Dark theme: the styled scrollbar's thumb was the light theme's black one, invisible at rest (WebKit does not restyle a scrollbar on an ancestor's class change) |
 | B41 | fixed in `e8c68da`, not installed | The first Super+V or Super+. after a background start (login) still showed the old tab for 2 to 3 frames: the start maps the popup for a moment, and that map's 300 ms fallback made the hidden content visible. Found by the real-session test; `first_show_after_start` 0/4 before, 27/30 after (a rare single old frame under load is open; see the record) |
 | B40 | fixed in `bbc2d13`, not installed | The row menu could run past the panel's bottom edge: flip only moved it to end at its anchor and was measured once, before "Send to devices" could appear |
+| B42 | open, spec in [../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md) | An image row's `w×h` badge is placed on the content column, not on the picture, so it floats in empty space when the picture is narrower than the row; the row also shows a generic image icon |
+| B43 | open, spec in [../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md) | Every image row decodes the full-size PNG data URL; there is no thumbnail (linked to B23) |
