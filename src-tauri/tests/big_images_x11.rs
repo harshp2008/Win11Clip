@@ -4,9 +4,9 @@
 
 mod common;
 
-use common::{encode, noise, png, TempDir};
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
+use common::{encode, noise, png, private_x_server, TempDir};
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use win11clip_lib::clipboard_formats::{self, Formats};
 use win11clip_lib::clipboard_image::{self, DIRECT_LIMIT};
@@ -17,45 +17,6 @@ use win11clip_lib::x11_image;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, CreateWindowAux, WindowClass};
 use x11rb::protocol::Event;
-
-struct Xvfb(Child);
-
-impl Drop for Xvfb {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-/// Starts a private X server and points this process at it.
-fn private_x_server() -> Option<Xvfb> {
-    let mut child = Command::new("Xvfb")
-        .args([
-            "-displayfd",
-            "1",
-            "-screen",
-            "0",
-            "640x480x24",
-            "-nolisten",
-            "tcp",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut number = String::new();
-    BufReader::new(child.stdout.take()?)
-        .read_line(&mut number)
-        .ok()?;
-    let server = Xvfb(child);
-    let number: u32 = number.trim().parse().ok()?;
-    // Set before anything connects; this file has one test, so no other thread reads them.
-    std::env::set_var("DISPLAY", format!(":{number}"));
-    std::env::remove_var("WAYLAND_DISPLAY");
-    std::env::remove_var("XAUTHORITY");
-    Some(server)
-}
 
 fn xclip_read(target: &str) -> Vec<u8> {
     let out = Command::new("timeout")

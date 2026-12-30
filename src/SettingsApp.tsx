@@ -405,6 +405,24 @@ function SettingsApp() {
           >
             <div className="flex items-center justify-between">
               <div>
+                <div className="text-sm font-medium">Keep formatting when pasting</div>
+                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
+                  Bold, links and tables are pasted as they were copied. Off: plain text.
+                </div>
+              </div>
+              <Switch
+                checked={settings.keep_formatting_on_paste}
+                onChange={() => handleToggle('keep_formatting_on_paste')}
+                isDark={isDark}
+              />
+            </div>
+          </div>
+
+          <div
+            className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
+          >
+            <div className="flex items-center justify-between">
+              <div>
                 <div className="text-sm font-medium">Tell clipsync not to sync pastes</div>
                 <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
                   Pasting from history stays on this computer. Does nothing without clipsync.

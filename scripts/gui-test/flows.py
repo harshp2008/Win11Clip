@@ -52,6 +52,12 @@ HISTORY = [
      "timestamp": "2026-12-24T07:00:00Z", "pinned": False, "preview": "Image (8x6) #1"},
 ]
 
+RICH_HISTORY = [
+    {"id": "id-rich", "content": {"type": "RichText", "data": {"plain": "W11C-TEST-rich",
+                                                             "html": "<b>W11C-TEST</b>-rich"}},
+     "timestamp": "2026-12-24T09:00:00Z", "pinned": False, "preview": "W11C-TEST-rich"},
+]
+
 # A copy of Harsh's user_settings.json of 2026-12-24 (no keep_open key: an older file).
 HARSH_SETTINGS = {
     "theme_mode": "system", "dark_background_opacity": 0.7, "light_background_opacity": 0.7,
@@ -214,6 +220,30 @@ def text_enter(f: Flow):
     f.s.key(KEY_ENTER)
     f.check("Enter pastes the first item", f.t.wait_text(lambda x: x == "W11C-TEST-alpha"), f.t.text())
     f.check("popup hides", f.wait_hidden())
+
+
+def rich_paste(f: Flow, settings=None):
+    """A rich text item arrives with its HTML, through Mutter (Win11Clip B22)."""
+    f.start(history=RICH_HISTORY, settings=settings)
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    try:
+        wait_for(f.t.html, 3, "the html")
+    except TimeoutError:
+        pass
+    f.check("with its HTML", "<b>W11C-TEST</b>-rich" in f.t.html(), repr(f.t.html()))
+    f.check("popup hides", f.wait_hidden())
+
+
+def rich_paste_plain(f: Flow):
+    """With "Keep formatting when pasting" off, only the plain text is offered."""
+    f.start(history=RICH_HISTORY, settings={"keep_formatting_on_paste": False})
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    time.sleep(1.0)
+    f.check("no HTML offered", f.t.html() == "", repr(f.t.html()))
 
 
 def image_click(f: Flow):
@@ -1132,7 +1162,7 @@ def image_file_gone_says_so(f: Flow):
 
 
 SCENARIOS = {fn.__name__: fn for fn in [
-    text_click, text_enter, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
+    text_click, text_enter, rich_paste, rich_paste_plain, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,

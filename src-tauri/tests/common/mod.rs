@@ -1,11 +1,12 @@
-//! Shared by the history tests: a throwaway folder and test pictures. Nothing here touches the
-//! clipboard or the real data folder.
+//! Shared by the integration tests: a throwaway folder, test pictures and a private X server.
+//! Nothing here touches the session's clipboard or the real data folder.
 
 #![allow(dead_code)]
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use std::io::Cursor;
+use std::io::{BufRead, BufReader, Cursor};
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 
 /// A folder under the system's temporary one, removed when dropped.
 pub struct TempDir(pub PathBuf);
@@ -112,4 +113,44 @@ pub fn text_item(id: &str, text: &str, pinned: bool) -> String {
 
 pub fn old_history(items: &[String]) -> String {
     format!("[{}]", items.join(",\n"))
+}
+
+pub struct Xvfb(Child);
+
+impl Drop for Xvfb {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Starts a private X server and points this process at it; `None` when `Xvfb` is not installed.
+/// Sets `DISPLAY`, so call it from a test file that has one test.
+pub fn private_x_server() -> Option<Xvfb> {
+    let mut child = Command::new("Xvfb")
+        .args([
+            "-displayfd",
+            "1",
+            "-screen",
+            "0",
+            "640x480x24",
+            "-nolisten",
+            "tcp",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut number = String::new();
+    BufReader::new(child.stdout.take()?)
+        .read_line(&mut number)
+        .ok()?;
+    let server = Xvfb(child);
+    let number: u32 = number.trim().parse().ok()?;
+    // Set before anything connects; the file has one test, so no other thread reads them.
+    std::env::set_var("DISPLAY", format!(":{number}"));
+    std::env::remove_var("WAYLAND_DISPLAY");
+    std::env::remove_var("XAUTHORITY");
+    Some(server)
 }

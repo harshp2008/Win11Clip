@@ -12,13 +12,28 @@ import gi
 
 if kind == "gtk4":
     gi.require_version("Gtk", "4.0")
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gio, GLib, Gtk
 
     view = Gtk.TextView()
     window = Gtk.Window(title=title, default_width=420, default_height=300, child=view)
 
-    def pasted_image(*_):
+    def pasted(*_):
         clipboard = view.get_clipboard()
+        # What a rich text editor would take: the text view itself only takes plain text.
+        if clipboard.get_formats().contain_mime_type("text/html"):
+            def got_html(source, result):
+                stream, _mime = source.read_finish(result)
+                memory = Gio.MemoryOutputStream.new_resizable()
+                flags = Gio.OutputStreamSpliceFlags.CLOSE_SOURCE | Gio.OutputStreamSpliceFlags.CLOSE_TARGET
+
+                def spliced(memory, result):
+                    memory.splice_finish(result)
+                    with open(out + ".html", "wb") as f:
+                        f.write(memory.steal_as_bytes().get_data())
+
+                memory.splice_async(stream, flags, GLib.PRIORITY_DEFAULT, None, spliced)
+
+            clipboard.read_async(["text/html"], GLib.PRIORITY_DEFAULT, None, got_html)
         if clipboard.get_formats().contain_mime_type("image/png"):
             def done(source, result):
                 texture = source.read_texture_finish(result)
@@ -26,7 +41,7 @@ if kind == "gtk4":
                     f.write(f"image {texture.get_width()}x{texture.get_height()}")
             clipboard.read_texture_async(None, done)
 
-    view.connect("paste-clipboard", pasted_image)
+    view.connect("paste-clipboard", pasted)
     loop = GLib.MainLoop()
     window.connect("close-request", lambda *_: loop.quit())
     window.present()

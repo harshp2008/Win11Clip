@@ -144,6 +144,7 @@ export interface UserSettings {
   /** The remembered "Start at login" choice; null until the user chooses (counts as on). */
   start_at_login: boolean | null
   /** Run `clipsync ignore-next` before each paste, so pastes are not synced. */
+  keep_formatting_on_paste: boolean
   tell_clipsync_about_pastes: boolean
   /** Path of the clipsync command; empty means find `clipsync` on PATH. */
   clipsync_command: string

@@ -70,6 +70,11 @@ pub struct UserSettings {
     #[serde(default = "default_true")]
     pub keep_open_after_picker_paste: bool,
 
+    /// "Keep formatting when pasting": a rich text item goes on the clipboard as HTML with its
+    /// plain text, else as the plain text only (Win11Clip B22).
+    #[serde(default = "default_true")]
+    pub keep_formatting_on_paste: bool,
+
     /// The remembered "Start at login" choice: `None` when the user never chose, otherwise
     /// `Some(true)` (on) or `Some(false)` (off). Never chosen counts as on; see
     /// `start_at_login_wanted`. Only `set_start_at_login` writes it.
@@ -136,6 +141,7 @@ impl Default for UserSettings {
             ui_scale: default_ui_scale(),
             always_on_top: true,
             keep_open_after_picker_paste: true,
+            keep_formatting_on_paste: true,
             start_at_login: None,
             tell_clipsync_about_pastes: true,
             clipsync_command: String::new(),
@@ -275,6 +281,18 @@ impl Default for UserSettingsManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formatting_is_kept_unless_switched_off() {
+        assert!(UserSettings::default().keep_formatting_on_paste);
+        // A settings file from before the switch.
+        let mut old = serde_json::to_value(UserSettings::default()).unwrap();
+        old.as_object_mut()
+            .unwrap()
+            .remove("keep_formatting_on_paste");
+        let loaded: UserSettings = serde_json::from_value(old).unwrap();
+        assert!(loaded.keep_formatting_on_paste);
+    }
 
     #[test]
     fn test_default_settings() {

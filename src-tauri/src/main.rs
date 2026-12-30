@@ -101,9 +101,12 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     // One clipboard handle for the app's whole life. On X11 arboard stops offering what the app
-    // wrote once its last handle is gone, unless a clipboard manager took it over (GNOME's does,
-    // a bare X server has none), so a paste or a restored clipboard could vanish (Win11Clip B31).
-    let _clipboard_keeper = arboard::Clipboard::new().ok();
+    // wrote once its last handle is gone, unless a clipboard manager takes it over. GNOME's keeps
+    // the plain text only, so rich text pasted as plain (Win11Clip B22); a bare X server has none,
+    // so a paste or a restored clipboard could vanish (Win11Clip B31).
+    let _clipboard_keeper = arboard::Clipboard::new()
+        .map_err(|e| eprintln!("[Clipboard] Cannot hold the clipboard open: {e}"))
+        .ok();
 
     // Handle --version / -v
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
@@ -186,6 +189,9 @@ fn main() {
         history_path,
         user_settings.max_history_size,
     )));
+    clipboard_manager
+        .lock()
+        .set_keep_formatting(user_settings.keep_formatting_on_paste);
     let images = clipboard_manager.lock().images().clone();
 
     let emoji_manager = Arc::new(Mutex::new(EmojiManager::new(base_dir.clone())));
