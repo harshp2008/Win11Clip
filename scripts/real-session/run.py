@@ -620,7 +620,7 @@ class Run:
         return str(path)
 
     def stop_fake_clipsync(self):
-        server, keep = getattr(self, "_clipsync", (None, []))
+        server, keep = getattr(self, "_clipsync", None) or (None, [])
         if server:
             server.close()
             for conn in keep:
