@@ -459,6 +459,7 @@ fn main() {
                 clipsync_feed.clone(),
                 clipboard_manager.clone(),
             );
+            start_thumbnail_backfill(app_handle.clone(), clipboard_manager.clone());
 
             // Start theme change listener (D-Bus event-based, more efficient than polling)
             {

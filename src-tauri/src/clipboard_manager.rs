@@ -79,6 +79,13 @@ pub enum ClipboardContent {
         base64: String,
         width: u32,
         height: u32,
+        /// A small copy for the list (thumbnail.rs), base64 PNG; absent when the picture is
+        /// small already (the list then shows `base64`) and in history files from before B43.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thumb: Option<String>,
+        /// Any pixel not fully opaque: the row shows the surface colour behind it, not a blur.
+        #[serde(default)]
+        has_alpha: bool,
     },
 }
 
@@ -131,7 +138,14 @@ impl ClipboardItem {
     }
 
     /// An image item: base64 data and size; the content hash is kept in its preview text.
-    pub fn new_image(base64: String, width: u32, height: u32, hash: u64) -> Self {
+    pub fn new_image(
+        base64: String,
+        width: u32,
+        height: u32,
+        hash: u64,
+        thumb: Option<String>,
+        has_alpha: bool,
+    ) -> Self {
         // We store the hash in the preview string to persist it across sessions
         // without breaking the serialization schema of existing data.
         let preview = format!("Image ({}x{}) #{}", width, height, hash);
@@ -141,6 +155,8 @@ impl ClipboardItem {
                 base64,
                 width,
                 height,
+                thumb,
+                has_alpha,
             },
             preview,
         )
@@ -401,13 +417,15 @@ impl ClipboardManager {
             return None;
         }
 
-        let base64_image = self.convert_image_to_base64(&image_data)?;
+        let (base64_image, thumb, has_alpha) = self.convert_image_to_base64(&image_data)?;
 
         let mut item = ClipboardItem::new_image(
             base64_image,
             image_data.width as u32,
             image_data.height as u32,
             hash,
+            thumb,
+            has_alpha,
         );
         item.source = source;
 
@@ -490,18 +508,25 @@ impl ClipboardManager {
         }
     }
 
-    fn convert_image_to_base64(&self, image_data: &ImageData<'_>) -> Option<String> {
-        let img = DynamicImage::ImageRgba8(
-            image::RgbaImage::from_raw(
-                image_data.width as u32,
-                image_data.height as u32,
-                image_data.bytes.to_vec(),
-            )?, // Returns None if dimensions don't match bytes
-        );
+    /// The picture as a base64 PNG, its thumbnail (thumbnail.rs) and whether it has
+    /// transparency.
+    fn convert_image_to_base64(
+        &self,
+        image_data: &ImageData<'_>,
+    ) -> Option<(String, Option<String>, bool)> {
+        let rgba = image::RgbaImage::from_raw(
+            image_data.width as u32,
+            image_data.height as u32,
+            image_data.bytes.to_vec(),
+        )?; // Returns None if dimensions don't match bytes
+        let thumb = crate::thumbnail::thumbnail(&rgba);
+        let has_alpha = crate::thumbnail::has_alpha(rgba.as_raw());
 
         let mut buffer = Cursor::new(Vec::new());
-        img.write_to(&mut buffer, ImageFormat::Png).ok()?;
-        Some(BASE64.encode(buffer.get_ref()))
+        DynamicImage::ImageRgba8(rgba)
+            .write_to(&mut buffer, ImageFormat::Png)
+            .ok()?;
+        Some((BASE64.encode(buffer.get_ref()), thumb, has_alpha))
     }
 
     fn insert_item(&mut self, item: ClipboardItem) {
@@ -539,6 +564,43 @@ impl ClipboardManager {
     /// All items, pinned first, each group newest first.
     pub fn get_history(&self) -> Vec<ClipboardItem> {
         self.history.clone()
+    }
+
+    /// Image items with no thumbnail yet (history files from before B43, and small pictures,
+    /// which never get one): their id and base64 PNG, for [`crate::thumbnail::for_stored`] off
+    /// the UI thread.
+    pub fn images_without_thumbs(&self) -> Vec<(String, String)> {
+        self.history
+            .iter()
+            .filter_map(|item| match &item.content {
+                ClipboardContent::Image {
+                    base64,
+                    thumb: None,
+                    ..
+                } => Some((item.id.clone(), base64.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Stores what [`crate::thumbnail::for_stored`] found for an image item. Returns whether
+    /// anything changed (then save and tell the list).
+    pub fn set_thumb(&mut self, id: &str, new_thumb: Option<String>, alpha: bool) -> bool {
+        let Some(item) = self.history.iter_mut().find(|item| item.id == id) else {
+            return false;
+        };
+        let ClipboardContent::Image {
+            thumb, has_alpha, ..
+        } = &mut item.content
+        else {
+            return false;
+        };
+        if *thumb == new_thumb && *has_alpha == alpha {
+            return false;
+        }
+        *thumb = new_thumb;
+        *has_alpha = alpha;
+        true
     }
 
     /// Records which device an item came from (clipsync said so after the item was added).
@@ -723,6 +785,7 @@ impl ClipboardManager {
                 base64,
                 width,
                 height,
+                ..
             } => {
                 self.set_image_robust(base64, *width, *height)?;
             }
