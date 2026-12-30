@@ -98,6 +98,7 @@ Win11Clip registers custom global shortcuts directly with your desktop environme
 | <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window (<kbd>↑</kbd>/<kbd>↓</kbd> select an item). |
 | <kbd>Shift</kbd> + click or <kbd>Shift</kbd> + <kbd>Enter</kbd> | **Paste in terminal** | Pastes with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, which terminals expect. |
 | "…" on an item, or right-click | **Item menu** | Pin or unpin, Send to devices (with clipsync), Delete. The "…" shows while the pointer is over the item, laid over its corner, so the text keeps its width. |
+| Hold <kbd>Ctrl</kbd>, then click; or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | **Send to devices** | Only while [clipsync](#-clipsync-optional) runs: the item under the pointer (or the selected one) is outlined while Ctrl is held, and a click sends it instead of pasting. Without clipsync, Ctrl+click pastes. |
 | <kbd>Esc</kbd> | **Close** | Closes the item menu, or the flyout. |
 
 ### Safe Shortcut Conflict Resolution
@@ -231,7 +232,7 @@ The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS
 - reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
   - **an image arriving** from another device holds its place at the top of the list and turns into "Image did not arrive" after a timeout;
   - **"from Pixel"** with the device's colour under items that came from another device;
-  - **Send to devices** sends an item to your devices again: <kbd>Ctrl</kbd>+click it, or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu.
+  - **Send to devices** sends an item to your devices again: hold <kbd>Ctrl</kbd> and click it (the item under the pointer is outlined while Ctrl is held), or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu. The popup then says where it went ("Sent to Pixel") at its bottom edge, without moving the list.
 
 When clipsync is not running none of this shows. Details, limits and what clipsync must provide: [docs/clipsync.md](docs/clipsync.md).
 

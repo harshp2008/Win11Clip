@@ -22,7 +22,7 @@ import { calculateSecondaryOpacity, calculateTertiaryOpacity } from './utils/the
 import { useThemeMode } from './hooks/useThemeMode'
 import { DEFAULT_SETTINGS } from './utils/defaultSettings'
 import { useRenderingEnv } from './hooks/useRenderingEnv'
-import type { ActiveTab, UserSettings } from './types/clipboard'
+import type { ActiveTab, SendOutcome, UserSettings } from './types/clipboard'
 import { ClipboardTab } from './components/clipboard/ClipboardTab'
 import { FOCUS_FIRST_ITEM_EVENT } from './components/clipboard/ClipboardTab'
 import { OverlayScrollbar } from './components/OverlayScrollbar'
@@ -100,10 +100,35 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
     useClipboardHistory()
   const clipsync = useClipsyncFeed(settings.show_clipsync_activity)
   const pickerNotice = usePickerPasteGuard()
-  const sendToDevices = useCallback(
-    (id: string) => invoke<string>('send_item_to_devices', { id }),
-    []
-  )
+  // Send to devices: the result in words goes to the bottom notice, over the list, so no row
+  // moves (Send flow B; the row's own "…" icon shows the progress).
+  const [sendNotice, setSendNotice] = useState<SendOutcome | null>(null)
+  const sendNoticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const sendToDevices = useCallback(async (id: string) => {
+    const outcome = await invoke<SendOutcome>('send_item_to_devices', { id }).catch(
+      (err): SendOutcome => ({ state: 'failed', text: `Not sent: ${String(err).slice(0, 80)}` })
+    )
+    clearTimeout(sendNoticeTimer.current)
+    setSendNotice(outcome)
+    sendNoticeTimer.current = setTimeout(() => setSendNotice(null), SEND_NOTICE_MS)
+    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1).
+    invoke('debug_log', { message: `send notice: ${outcome.state} ${outcome.text}` }).catch(
+      () => {}
+    )
+    return outcome
+  }, [])
+  useEffect(() => {
+    const unlisten = listen('window-shown', () => setSendNotice(null))
+    return () => {
+      clearTimeout(sendNoticeTimer.current)
+      unlisten.then((u) => u())
+    }
+  }, [])
+  const notice = pickerNotice
+    ? { text: pickerNotice, failed: false }
+    : sendNotice
+      ? { text: sendNotice.text, failed: sendNotice.state === 'failed' }
+      : null
 
   // Refs for focus management
   const tabBarRef = useRef<TabBarRef>(null)
@@ -370,17 +395,20 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         {!pickerTab && <OverlayScrollbar host={contentHostRef} isDark={isDark} />}
       </div>
 
-      {pickerNotice && (
+      {notice && (
         <div
           role="status"
+          data-testid="panel-notice"
           className={clsx(
             'absolute left-3 right-3 bottom-3 z-50 rounded-win11 px-3 py-2 text-xs shadow-lg',
+            // A border and a lighter surface than the rows, so it reads as over the list.
             isDark
-              ? 'bg-win11-bg-card text-win11-text-primary'
-              : 'bg-white text-win11Light-text-primary'
+              ? 'bg-[#383838] border border-white/15 text-win11-text-primary'
+              : 'bg-white border border-black/15 text-win11Light-text-primary',
+            notice.failed && 'text-win11-error'
           )}
         >
-          {pickerNotice}
+          {notice.text}
         </div>
       )}
     </div>
@@ -388,3 +416,6 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
 }
 
 export default ClipboardApp
+
+/** How long the result of a send stays in the bottom notice. */
+const SEND_NOTICE_MS = 3000

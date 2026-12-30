@@ -64,6 +64,8 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
 - **`shortcut_manager/`**: Super+V, Super+. and the rest on every desktop. `mod.rs` maps the
   files: one per desktop family, plus `conflicts.rs` and `instructions.rs`.
 - **`clipsync_notify.rs`, `clipsync_feed.rs`**: the optional link to clipsync.
+- **`send_outcome.rs`**: what the popup says after Send to devices ("Sent to Pixel", "Not sent:
+  clipsync is paused"), from clipsync's answer and the devices its feed lists.
 - **`user_settings.rs`**: settings.
 
 ## How Super+V opens the popup
@@ -120,7 +122,11 @@ clipsync is a separate program that syncs the clipboard between devices. Win11Cl
 - reads clipsync's status feed on its control socket (`clipsync_feed.rs`, thread in
   `app/watchers.rs`) for devices, placeholders for arriving images, and the device a new item
   came from; the page gets it as `clipsync-feed` (`hooks/useClipsyncFeed.ts`);
-- Send to devices: `send_item_to_devices` in `app/commands.rs`.
+- Send to devices: `send_item_to_devices` in `app/commands.rs`; its answer in plain words:
+  `send_outcome.rs`. The popup's hold-Ctrl send mode: `src/utils/sendMode.ts` (the rules,
+  unit tested) and `src/hooks/useSendMode.ts`, used by `ClipboardTab.tsx` (which row shows the
+  cue) and `HistoryItem/index.tsx` (the cue, the click, the "…" icon as progress); the words in
+  the bottom notice: `ClipboardApp.tsx`.
 
 User-facing details: [clipsync.md](clipsync.md).
 
@@ -168,7 +174,7 @@ and `fix/round3` ([experiments/2026-12-30-round3.md](experiments/2026-12-30-roun
 | Fast emoji clicks lagged (B46, B48) | `keep_open.rs` (`drain`, `paste_keys`, `next_or_late`) |
 | The scrollbar (B49, B50) | `components/OverlayScrollbar.tsx`, `overlayScrollbarGeometry.ts`, `scrollbar-overlay` in `src/index.css` |
 | Image rows, popup size (B42, B43) | `thumbnail.rs`, `clipboard/HistoryItem/thumbGeometry.ts`, `_HistoryItemContent.tsx`, `tauri.conf.json` |
-| The Send flow (proposals only) | [design/send-flow-2026-12.md](design/send-flow-2026-12.md); today: `_ItemMenu.tsx` and `HistoryItem/index.tsx` (Ctrl+click), `hooks/useHistoryKeyboardNavigation.ts` (Ctrl+Enter), `send_item_to_devices` in `app/commands.rs` |
+| The Send flow (option B, hold Ctrl) | [design/send-flow-2026-12.md](design/send-flow-2026-12.md); `utils/sendMode.ts`, `hooks/useSendMode.ts`, `ClipboardTab.tsx` (cue row, footer), `HistoryItem/index.tsx` (cue, click, icon), `_ItemMenu.tsx` (menu entry), `ClipboardApp.tsx` (notice), `send_item_to_devices` in `app/commands.rs`, `send_outcome.rs` (wording) |
 
 ## Tests
 

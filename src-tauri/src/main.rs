@@ -33,6 +33,7 @@ use win11clip_lib::input_simulator::simulate_paste_keystroke;
 use win11clip_lib::keep_open;
 use win11clip_lib::permission_checker;
 use win11clip_lib::rendering_env;
+use win11clip_lib::send_outcome::{self, SendOutcome};
 use win11clip_lib::session::is_wayland;
 use win11clip_lib::shortcut_manager;
 use win11clip_lib::show_debug;

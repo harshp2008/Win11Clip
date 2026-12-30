@@ -1,11 +1,23 @@
 /**
- * One history row: click pastes, Shift+click pastes into a terminal, Ctrl+click sends to
- * devices (when clipsync runs), right-click or "…" opens the item menu.
+ * One history row: click pastes, Shift+click pastes into a terminal, right-click or "…" opens
+ * the item menu. While clipsync runs, a click with Ctrl held sends the item to the other
+ * devices (Send flow B): the row under the pointer, or the selected one, shows the send cue
+ * (`sendCue`), and its "…" button shows the send's progress, so the row never changes height.
  */
-import { useCallback, forwardRef, useRef, useState } from 'react'
+import { useCallback, useEffect, forwardRef, useRef, useState } from 'react'
 import { clsx } from 'clsx'
-import { MoreHorizontal, Image as ImageIcon, Type } from 'lucide-react'
-import type { ClipboardItem } from '../../../types/clipboard'
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  Image as ImageIcon,
+  Loader2,
+  MoreHorizontal,
+  Send,
+  Type,
+} from 'lucide-react'
+import type { ClipboardItem, SendOutcome } from '../../../types/clipboard'
+import { isSendGesture } from '../../../utils/sendMode'
 import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../../../utils/themeUtils'
 import { useSmartActions } from '../../../hooks/useSmartActions'
 import { HistorySmartActions } from '../HistorySmartActions'
@@ -29,10 +41,18 @@ interface HistoryItemProps {
   enableSmartActions: boolean
   enableUiPolish: boolean
   /** "Send to devices" through clipsync; absent while clipsync is not running. */
-  onSendToDevices?: (id: string) => Promise<string>
+  onSendToDevices?: (id: string) => Promise<SendOutcome>
+  /** Ctrl is held and this is the row a click (or Ctrl+Enter) would send. */
+  sendCue?: boolean
+  /** The pointer came onto the row (true) or left it (false). */
+  onHoverChange?: (hovered: boolean) => void
 }
 
-type SendState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' | 'error'; message: string }
+/** The send's progress, shown by the "…" button's icon (no text in the row). */
+type SendState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; outcome: SendOutcome }
+
+/** How long the result icon stays on the button. */
+const SEND_ICON_MS = 1500
 
 export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function HistoryItem(
   {
@@ -49,6 +69,8 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     enableSmartActions,
     enableUiPolish,
     onSendToDevices,
+    sendCue = false,
+    onHoverChange,
   },
   ref
 ) {
@@ -92,23 +114,38 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     enableSmartActions
   )
 
-  // Send to devices; clipsync's answer shows under the item for a moment
+  // Send to devices. The words go to the panel's bottom notice (ClipboardApp); here only the
+  // icon: a spinner, then a check, a clock (goes out later) or a "!" for SEND_ICON_MS.
+  const sendTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (sendTimer.current !== null) window.clearTimeout(sendTimer.current)
+    },
+    []
+  )
   const sendToDevices = useCallback(() => {
     if (!onSendToDevices || send.kind === 'busy') return
+    if (sendTimer.current !== null) window.clearTimeout(sendTimer.current)
     setSend({ kind: 'busy' })
     onSendToDevices(item.id)
-      .then((message) => setSend({ kind: 'done', message }))
-      .catch((err) => setSend({ kind: 'error', message: String(err) }))
-      .finally(() => {
-        window.setTimeout(() => setSend({ kind: 'idle' }), 2500)
+      .catch((err): SendOutcome => ({
+        state: 'failed',
+        text: `Not sent: ${String(err).slice(0, 80)}`,
+      }))
+      .then((outcome) => {
+        setSend({ kind: 'done', outcome })
+        sendTimer.current = window.setTimeout(() => {
+          sendTimer.current = null
+          setSend({ kind: 'idle' })
+        }, SEND_ICON_MS)
       })
   }, [item.id, onSendToDevices, send.kind])
 
-  // Click pastes; Shift+click pastes into a terminal; Ctrl+click sends to devices while
+  // Click pastes; Shift+click pastes into a terminal; with Ctrl held it sends to devices while
   // clipsync runs (without clipsync, Ctrl+click pastes as before).
   const handleClick = useCallback(
     (e: React.MouseEvent | React.KeyboardEvent) => {
-      if (e.ctrlKey && onSendToDevices) {
+      if (onSendToDevices && isSendGesture(e)) {
         sendToDevices()
         return
       }
@@ -186,10 +223,13 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       onClick={handleClick}
       onContextMenu={handleContextMenu}
       onFocus={onFocus}
+      onPointerEnter={onHoverChange ? () => onHoverChange(true) : undefined}
+      onPointerLeave={onHoverChange ? () => onHoverChange(false) : undefined}
+      data-send-cue={sendCue || undefined}
       role="button"
       tabIndex={isFocused ? 0 : -1}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && e.ctrlKey && onSendToDevices) {
+        if (e.key === 'Enter' && onSendToDevices && isSendGesture(e)) {
           // Ctrl+Enter sends the selected item
           e.preventDefault()
           sendToDevices()
@@ -204,6 +244,16 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       style={{
         animationDelay: `${index * 30}ms`,
         ...getCardBackgroundStyle(isDark, secondaryOpacity),
+        // The send cue: an outline drawn inside the border and a light accent tint over the
+        // card, so nothing moves or grows, and it cannot pass for the selection ring. Inline,
+        // because `focus:outline-none` would hide a class on the selected (focused) row.
+        ...(sendCue
+          ? {
+              outline: `2px solid ${SEND_ACCENT}`,
+              outlineOffset: '-2px',
+              backgroundImage: `linear-gradient(${SEND_TINT[isDark ? 'dark' : 'light']}, ${SEND_TINT[isDark ? 'dark' : 'light']})`,
+            }
+          : null),
       }}
     >
       {/* Content type indicator */}
@@ -250,25 +300,6 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             source={item.source}
             size={imageSize}
           />
-          {send.kind !== 'idle' ? (
-            <span
-              className={clsx(
-                'text-xs mt-1 block',
-                send.kind === 'error'
-                  ? 'text-win11-error'
-                  : isDark
-                    ? 'text-win11-text-secondary'
-                    : 'text-win11Light-text-secondary'
-              )}
-              role="status"
-            >
-              {send.kind === 'busy'
-                ? 'Sending to devices…'
-                : send.kind === 'done'
-                  ? `clipsync: ${send.message}`
-                  : send.message}
-            </span>
-          ) : null}
         </div>
 
         {/* The controls' own column, kept on every row whether it is hovered or not, so the
@@ -278,7 +309,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
           className={clsx(
             '-my-1.5 -mr-1.5 flex shrink-0 items-start gap-0.5',
             'opacity-0 group-hover:opacity-100',
-            menuAt && 'opacity-100',
+            (menuAt || sendCue || send.kind !== 'idle') && 'opacity-100',
             'transition-opacity duration-150'
           )}
           data-testid="item-controls"
@@ -295,7 +326,9 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             onPointerDown={handlePointerDownPreventDefault}
             onClick={(e) => {
               e.stopPropagation()
-              if (menuAt) closeMenu(false)
+              // With Ctrl held the button is the send cue: a click on it sends, like the row.
+              if (onSendToDevices && isSendGesture(e)) sendToDevices()
+              else if (menuAt) closeMenu(false)
               else openMenuAtButton(e.currentTarget)
             }}
             className={clsx(
@@ -304,14 +337,15 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
                 ? 'text-win11-text-secondary hover:bg-win11-bg-tertiary'
                 : 'text-win11Light-text-secondary hover:bg-win11Light-bg-tertiary'
             )}
-            title="More"
-            aria-label="More actions"
+            title={sendCue ? 'Send to devices' : 'More'}
+            aria-label={sendCue ? 'Send to devices' : 'More actions'}
             aria-haspopup="menu"
             aria-expanded={menuAt !== null}
             data-testid="item-more"
+            data-send={send.kind === 'done' ? send.outcome.state : send.kind}
             tabIndex={-1}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <SendIcon send={send} cue={sendCue} isDark={isDark} />
           </button>
         </div>
       </div>
@@ -327,3 +361,23 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     </div>
   )
 })
+
+/** The send cue's colour: the app's accent (`win11-bg-accent`). */
+const SEND_ACCENT = '#0078d4'
+/** The accent over the card while the cue shows. */
+const SEND_TINT = { dark: 'rgba(0, 120, 212, 0.22)', light: 'rgba(0, 120, 212, 0.10)' }
+
+/** The "…" button's icon: the send's progress or result, the send cue, or "…". */
+function SendIcon({ send, cue, isDark }: { send: SendState; cue: boolean; isDark: boolean }) {
+  const cls = 'w-4 h-4'
+  if (send.kind === 'busy') return <Loader2 className={clsx(cls, 'animate-spin')} />
+  if (send.kind === 'done') {
+    const { state } = send.outcome
+    if (state === 'sent')
+      return <Check className={clsx(cls, isDark ? 'text-green-400' : 'text-green-700')} />
+    if (state === 'later') return <Clock className={cls} />
+    return <AlertCircle className={clsx(cls, 'text-win11-error')} />
+  }
+  if (cue) return <Send className={cls} style={{ color: SEND_ACCENT }} />
+  return <MoreHorizontal className={cls} />
+}

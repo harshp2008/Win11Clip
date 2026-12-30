@@ -1,8 +1,54 @@
-# Send to devices: two smoother options (proposal, not built)
+# Send to devices: two smoother options; option B built
 
-Asked by Harsh on 24 Dec 2026 (ux-round2, item 5): "the Send flow feels clunky". The current
-design keeps working unchanged; this page only proposes. Mockups: `docs/design/img/send-*.png`,
-drawn over real screenshots of the ux-round2 build by `docs/design/mocks/send_flow.py`.
+Asked by Harsh on 24 Dec 2026 (ux-round2, item 5): "the Send flow feels clunky". This page
+proposed two options with mockups (`docs/design/img/send-*.png`, drawn over real screenshots of
+the ux-round2 build by `docs/design/mocks/send_flow.py`).
+
+## Decision: option B, built on 30 Dec 2026
+
+Harsh, 25 Dec 04:55 IST, asked "design A puts a send button in each row and B switches rows to
+send while you hold Ctrl": **"People rarely use the send feature so less space it takes on
+usually is better"**. So B: no send button on any row. Built on branch `feat/send-ctrl`
+(record [../experiments/2026-12-30-send-ctrl.md](../experiments/2026-12-30-send-ctrl.md)).
+
+| | dark | light |
+|---|---|---|
+| pointer on a row | ![](../img/send-ctrl/hovered-dark.png) | ![](../img/send-ctrl/hovered-light.png) |
+| holding Ctrl | ![](../img/send-ctrl/cue-dark.png) | ![](../img/send-ctrl/cue-light.png) |
+| Ctrl+click: sent | ![](../img/send-ctrl/sent-dark.png) | ![](../img/send-ctrl/sent-light.png) |
+
+What it does, and where it differs from the proposal below:
+
+- **Only while clipsync runs.** Without clipsync (not installed, stopped, or quit while the
+  popup is open) holding Ctrl shows nothing and Ctrl+click pastes, as before.
+- **The cue is on one row**: the row under the pointer, or the selected row when the pointer is
+  not on a row (that is the row Ctrl+Enter sends). It is an accent outline inside the row's
+  border plus a light accent tint, and the "…" button shows a send icon. The proposal had the
+  outline only; the outline alone looked exactly like the selection ring, hence the tint.
+  Nothing moves: the pixels change only inside that row (checked in both themes).
+- **It shows after Ctrl has been held for 150 ms**, so a quick Ctrl+F does not flash it, and
+  not again in a hold that typed a shortcut. The click itself does not wait: Ctrl down at the
+  click sends, as Ctrl+click always did. Ctrl with Alt or Super is not the send gesture.
+- **The footer** says "Hold Shift to paste in terminal · Hold Ctrl to send to devices", and while
+  Ctrl is held, in the accent colour, "Click an item to send it to your devices". It is one
+  line either way. (The proposal's accent bar would have been a second element.)
+- **No send cursor**: CSS has none, and the nearest (`alias`, `copy`) mean other things.
+- **Progress is the "…" button's icon**: a spinner, then a check (sent), a clock (goes out when
+  clipsync reconnects) or a red "!", for 1.5 s. The words go to the panel's bottom notice for
+  3 s, over the list: "Sent to Test phone", "Sent. No other device is online right now",
+  "Not connected: it goes out when clipsync reconnects", "Not sent: sending is paused in
+  clipsync", and so on (`src-tauri/src/send_outcome.rs`). Devices are the ones online and
+  allowed by clipsync's send rules. The old status line under the row (which made it taller)
+  is gone, and so is "clipsync: …".
+- **The sent item stays where it is** (Win11Clip B53). It used to move to the top of the list,
+  as a paste does, while the popup stayed open, so every row under the pointer moved.
+- Kept: Ctrl+Enter on the selected row and "Send to devices" in the "…" menu (for discovery;
+  its hint says Ctrl+click).
+
+Undo: revert the `feat/send-ctrl` commits (`git log fix/round3..feat/send-ctrl`); the menu
+entry and Ctrl+click worked before them.
+
+The proposal as written on 25 Dec follows, unchanged.
 
 ## What it is now
 
@@ -70,4 +116,4 @@ Cost: keyboard-and-mouse together, less obvious for a mouse-only user than A. Sm
 - Say devices by name, not "clipsync: …", once clipsync reports which devices confirmed (see
   `ui-ideas-2026-12.md` idea 2).
 
-Not built, as asked. Harsh picks A, B, both, or neither.
+Not built, as asked. Harsh picks A, B, both, or neither. (He picked B; see the top of this page.)

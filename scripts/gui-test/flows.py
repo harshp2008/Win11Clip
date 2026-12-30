@@ -9,6 +9,7 @@ out/results.json in the sandbox. See docs/testing/gui-tests.md.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import time
@@ -813,6 +814,230 @@ def reopen_after_keep_open(f: Flow):
     f.check("popup hides", f.wait_hidden())
 
 
+# -- Send flow B: hold Ctrl to send (2026-12-30) ----------------------------------------------
+# The page logs "send cue: row=N ..." whenever the cue moves (-1: none) and "send notice: STATE
+# TEXT" after a send, with W11C_SHOW_DEBUG=1.
+
+KEY_F = 33
+CUE_LINE = re.compile(r"send cue: row=(-?\d+)")
+NOTICE_LINE = re.compile(r"send notice: (\w+) (.*?)(?: \(mono=[^)]*\))?$", re.M)
+DEBUG = {"W11C_SHOW_DEBUG": "1"}
+
+
+def cues(f: Flow, since=0):
+    return [int(m) for m in CUE_LINE.findall(f.s.app_log()[since:])]
+
+
+def last_cue(f: Flow):
+    rows = cues(f)
+    return rows[-1] if rows else None
+
+
+def wait_cue(f: Flow, row, timeout=1.5):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if last_cue(f) == row:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def notices(f: Flow):
+    return NOTICE_LINE.findall(f.s.app_log())
+
+
+def hold(f: Flow, key):
+    f.s.eval(f"T.keyboard.notify_key(T.now(), {key}, 1)")
+
+
+def release(f: Flow, key):
+    f.s.eval(f"T.keyboard.notify_key(T.now(), {key}, 0)")
+
+
+def hover_row(f: Flow, row):
+    x, y = f.at(*HISTORY_ROWS[row])
+    f.s.move(x - 4, y)
+    time.sleep(0.1)
+    f.s.move(x, y)
+    time.sleep(0.3)
+
+
+def no_cue_while_holding(f: Flow, label):
+    """Hover the second row and hold Ctrl for 0.5 s: no row may show the cue."""
+    hover_row(f, 1)
+    since = len(f.s.app_log())
+    hold(f, KEY_CTRL)
+    time.sleep(0.5)
+    shown = [r for r in cues(f, since) if r >= 0]
+    f.check(f"{label}: holding Ctrl shows no cue", not shown, shown)
+    f.s.click(*f.at(*HISTORY_ROWS[1]))
+    time.sleep(0.05)
+    release(f, KEY_CTRL)
+    f.check(f"{label}: Ctrl+click pastes", f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
+    f.check(f"{label}: the popup hides", f.wait_hidden())
+    log = f.s.app_log()
+    f.check(f"{label}: nothing failed in the app", "panicked" not in log, log[-300:])
+
+
+def ctrl_hold_cue_sends(f: Flow):
+    """Hold Ctrl: the hovered row shows the cue and follows the pointer; a click sends it,
+    nothing is pasted, the popup stays; releasing Ctrl hides the cue and a click pastes."""
+    f.start(clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    hover_row(f, 1)
+    f.check("no cue before Ctrl", (last_cue(f) or -1) < 0, last_cue(f))
+    hold(f, KEY_CTRL)
+    f.check("holding Ctrl puts the cue on the hovered row", wait_cue(f, 1), cues(f))
+    hover_row(f, 0)
+    f.check("the cue follows the pointer", wait_cue(f, 0), cues(f))
+    hover_row(f, 1)
+    f.s.click(*f.at(*HISTORY_ROWS[1]))
+    time.sleep(1.0)
+    f.check("the click sends once", len(f.sends()) == 1, f.s.clipsync_requests)
+    f.check("the click pastes nothing", f.t.text() == "", repr(f.t.text()))
+    f.check("the popup stays open", f.visible())
+    f.check("the cue stays while Ctrl is held", last_cue(f) == 1, cues(f))
+    release(f, KEY_CTRL)
+    f.check("releasing Ctrl hides the cue", wait_cue(f, -1), cues(f))
+    f.check("the notice names the device in plain words",
+            ("sent", "Sent to Test phone") in notices(f), notices(f))
+    order = [i["id"] for i in f.saved_history()]
+    f.check("the sent item stays in its place (no row moves)", order == ["id-1", "id-2", "id-img"], order)
+    f.check("the hovered row was sent", f.clipboard_into_target() == "W11C-TEST-beta", f.t.text())
+    f.open("clipboard")
+    time.sleep(0.5)
+    f.click_popup(*HISTORY_ROWS[0])
+    f.check("without Ctrl a click pastes", f.t.wait_text(lambda x: x.endswith("W11C-TEST-alpha")), f.t.text())
+    f.check("the popup hides after the paste", f.wait_hidden())
+
+
+def ctrl_hold_keyboard(f: Flow):
+    """No row hovered: the cue is on the selected row; Ctrl+Down moves it; Enter (Ctrl still
+    held) sends that row."""
+    f.start(clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    f.s.move(*f.at(300, 43))  # the tab bar, no row under the pointer
+    time.sleep(0.3)
+    hold(f, KEY_CTRL)
+    f.check("the cue is on the selected (first) row", wait_cue(f, 0), cues(f))
+    for state in (1, 0):
+        f.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_DOWN}, {state})")
+    f.check("Ctrl+Down moves the selection and the cue", wait_cue(f, 1), cues(f))
+    for state in (1, 0):
+        f.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_ENTER}, {state})")
+    time.sleep(1.0)
+    release(f, KEY_CTRL)
+    f.check("Ctrl+Enter sends", len(f.sends()) == 1, f.s.clipsync_requests)
+    f.check("nothing pasted", f.t.text() == "", repr(f.t.text()))
+    f.check("the selected row was sent", f.clipboard_into_target() == "W11C-TEST-beta", f.t.text())
+
+
+def ctrl_hold_clipsync_absent(f: Flow):
+    """No clipsync at all (no socket): holding Ctrl shows nothing, Ctrl+click pastes."""
+    f.start(env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    no_cue_while_holding(f, "absent")
+
+
+def ctrl_hold_clipsync_stopped(f: Flow):
+    """clipsync stopped, its socket file left behind: as if absent."""
+    f.start(env={**DEBUG, "CLIPSYNC_CONTROL_SOCKET": f.s.stale_clipsync_socket()})
+    f.open("clipboard")
+    time.sleep(1.0)
+    no_cue_while_holding(f, "stopped")
+    f.open("clipboard")
+    f.open_menu()
+    f.s.key(KEY_DOWN)
+    time.sleep(0.1)
+    f.s.key(KEY_ENTER)
+    time.sleep(0.6)
+    ids = [i["id"] for i in f.saved_history()]
+    # The paste above moved id-2 to the top; the menu is the first row's.
+    f.check("stopped: the menu has no Send to devices (second entry is Delete)",
+            "id-2" not in ids and len(ids) == 2, ids)
+
+
+def ctrl_hold_clipsync_quits(f: Flow):
+    """clipsync quits while the popup is open: the cue stops showing, Ctrl+click pastes."""
+    f.start(clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    hover_row(f, 1)
+    hold(f, KEY_CTRL)
+    f.check("running: the cue shows", wait_cue(f, 1), cues(f))
+    release(f, KEY_CTRL)
+    wait_cue(f, -1)
+    f.s.stop_fake_clipsync()
+    time.sleep(1.5)
+    no_cue_while_holding(f, "after clipsync quit")
+    f.check("after clipsync quit: no send was asked", not f.sends(), f.s.clipsync_requests)
+
+
+def send_notice_words(f: Flow):
+    """clipsync's other answers come out in plain words, never as "clipsync: ..."."""
+    f.start(clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    cases = [
+        ("1 not connected; it will be sent after reconnecting",
+         ("later", "Not connected: it goes out when clipsync reconnects")),
+        ("1 paused: nothing is sent (clipsync pause off)",
+         ("failed", "Not sent: sending is paused in clipsync")),
+        ("0 sent", ("sent", "Sent to Test phone")),
+    ]
+    for reply, want in cases:
+        f.s.clipsync_reply = reply
+        before = len(notices(f))
+        f.click_popup(*HISTORY_ROWS[0], ctrl=True)
+        wait_for(lambda: len(notices(f)) > before, 3, "the send notice")
+        got = notices(f)[before:]
+        f.check(f"{reply!r} reads {want[1]!r}", got[:1] == [want], got)
+        time.sleep(1.8)  # the row's icon goes back to "..."
+    f.check("no raw clipsync text in any notice", not any("clipsync:" in t for _s, t in notices(f)), notices(f))
+    f.check("nothing pasted", f.t.text() == "", repr(f.t.text()))
+    f.check("the popup stays open", f.visible())
+
+
+def ctrl_f_with_send_mode(f: Flow):
+    """With clipsync on, Ctrl+F still opens the search, and the cue does not show for that
+    hold; typing filters and Enter pastes the match."""
+    f.start(clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    hover_row(f, 1)
+    since = len(f.s.app_log())
+    hold(f, KEY_CTRL)
+    f.s.key(KEY_F)
+    time.sleep(0.5)
+    shown = [r for r in cues(f, since) if r >= 0]
+    release(f, KEY_CTRL)
+    f.check("Ctrl+F shows no send cue", not shown, shown)
+    f.s.type("beta")
+    time.sleep(0.4)
+    f.s.key(KEY_DOWN)  # from the search box to the first match
+    time.sleep(0.2)
+    f.s.key(KEY_ENTER)
+    f.check("Ctrl+F opened the search: typing, Down and Enter paste the match",
+            f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
+    f.check("no send", not f.sends(), f.s.clipsync_requests)
+
+
+def shift_click_with_clipsync(f: Flow):
+    """Shift+click still pastes into a terminal while clipsync runs (Shift is not Ctrl)."""
+    f.start(target="vte", clipsync=True, env=DEBUG)
+    f.open("clipboard")
+    time.sleep(1.0)
+    f.click_popup(*HISTORY_ROWS[0], shift=True)
+    f.check("Shift+click pastes into the terminal", f.t.wait_text(lambda x: x == "W11C-TEST-alpha"), repr(f.t.text()))
+    f.check("popup hides", f.wait_hidden())
+    codes = sorted({c for _t, c, v in f.s.keys if v == 1})
+    f.check("Ctrl+Shift+V sent", codes == [29, 42, 47], codes)
+    f.check("no send", not f.sends(), f.s.clipsync_requests)
+
+
 SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
@@ -823,6 +1048,8 @@ SCENARIOS = {fn.__name__: fn for fn in [
     first_show_after_start,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
     menu_actions, menu_without_clipsync, right_click_menu,
+    ctrl_hold_cue_sends, ctrl_hold_keyboard, ctrl_hold_clipsync_absent, ctrl_hold_clipsync_stopped,
+    ctrl_hold_clipsync_quits, send_notice_words, ctrl_f_with_send_mode, shift_click_with_clipsync,
 ]}
 
 

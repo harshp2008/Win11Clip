@@ -7,7 +7,7 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
   - pasting from history is not synced to your devices as a new copy (Settings: "Tell clipsync not to sync pastes");
   - an image arriving from another device holds its place in the list, and says so when it does not arrive;
   - items that came from another device say which one ("from Pixel");
-  - Send to devices: Ctrl+click an item, or Ctrl+Enter on the selected one, or "Send to devices" in the item's "…" menu.
+  - Send to devices: hold Ctrl and click an item (while Ctrl is held, the item under the pointer is outlined), or Ctrl+Enter on the selected one, or "Send to devices" in the item's "…" menu. The item's "…" shows the progress and the popup's bottom edge says where it went ("Sent to Pixel", "Not sent: sending is paused in clipsync"); the list does not move.
   Settings: "Show clipsync activity". See [docs/clipsync.md](../clipsync.md).
 
 - **Item buttons moved into a "…" menu.** Hovering an item shows a small "…" in its corner (Windows 11 style) instead of a row of buttons. "…" or a right-click (or Shift+F10) opens Pin, Send to devices and Delete. The "…" keeps a small column of its own on every item, so the text always ends before it.
@@ -20,6 +20,7 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 
 - Emojis, symbols and kaomoji you placed with the pickers were sent to your other devices by clipsync and stayed on your clipboard (Win11Clip B44). They are no longer synced, and the clipboard holds what it held before.
 - After Send to devices, your next copy within 3 seconds was not synced (B45).
+- Send to devices moved the item to the top of the list while the popup stayed open, so the items under the pointer changed (B53), and its "Sending…" line made the item taller for a moment, so the items below jumped. Neither happens now.
 - Clicking emojis quickly made them appear late, all at the end (B46), and could lose one (B48). Each now lands as you click it, also at five clicks a second.
 - Dragging the scrollbar did nothing: a press that close to the popup's edge started resizing it (B50).
 - Picks from a kept-open picker closed it while a window whose title has an apostrophe was open, such as a game (B51).

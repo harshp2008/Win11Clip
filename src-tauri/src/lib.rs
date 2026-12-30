@@ -9,7 +9,8 @@
 //!   Ctrl+V keystroke), `keep_open` (paste from a picker without closing the popup),
 //!   `permission_checker` (uinput access)
 //! - clipsync: `clipsync_notify` (tell clipsync a change is a paste, Send to devices),
-//!   `clipsync_feed` (devices and incoming images from clipsync's status feed)
+//!   `clipsync_feed` (devices and incoming images from clipsync's status feed),
+//!   `send_outcome` (what the popup says after Send to devices)
 //! - Desktop integration: `shortcut_manager` (Super+V and friends on every desktop),
 //!   `ibus_hotkey` (IBus's Super+. clash), `autostart_manager` (start at login),
 //!   `adaptive_dock`, `theme_manager` (dark or light, tray icon), `rendering_env`
@@ -34,6 +35,7 @@ pub mod paste_sync;
 pub mod permission_checker;
 pub mod pick_restore;
 pub mod rendering_env;
+pub mod send_outcome;
 pub mod session;
 pub mod shortcut_manager;
 pub mod show_debug;

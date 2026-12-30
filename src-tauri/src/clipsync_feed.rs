@@ -75,6 +75,9 @@ pub struct Device {
     pub kind: String,
     pub color: Option<u8>,
     pub online: bool,
+    /// clipsync's send rules let this computer send to it (`send` in the snapshot; true when
+    /// clipsync does not say).
+    pub send: bool,
 }
 
 /// What an incoming clip is, from its MIME type.
@@ -348,6 +351,7 @@ impl Feed {
                             .and_then(Value::as_u64)
                             .map(|c| c.min(255) as u8),
                         online: d.get("online").and_then(Value::as_bool).unwrap_or(false),
+                        send: d.get("send").and_then(Value::as_bool).unwrap_or(true),
                         id,
                     },
                 ))
@@ -732,6 +736,20 @@ mod tests {
         assert_eq!(view.devices.len(), 2);
         let pixel = view.devices.iter().find(|d| d.id == "phone-1").unwrap();
         assert_eq!((pixel.name.as_str(), pixel.color), ("Pixel", Some(2)));
+        assert!(pixel.send, "\"send\": true in the snapshot");
+        let laptop = view.devices.iter().find(|d| d.id == "laptop-1").unwrap();
+        assert!(laptop.send, "no \"send\" key: true");
+    }
+
+    #[test]
+    fn a_device_the_send_rules_block_is_marked() {
+        let mut feed = Feed::default();
+        feed.set_available(true);
+        let blocked = SNAPSHOT.replacen(r#""send":true"#, r#""send":false"#, 1);
+        assert!(feed.apply(&blocked, Instant::now()));
+        let view = feed.view();
+        let pixel = view.devices.iter().find(|d| d.id == "phone-1").unwrap();
+        assert!(!pixel.send);
     }
 
     #[test]

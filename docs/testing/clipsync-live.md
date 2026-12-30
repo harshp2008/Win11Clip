@@ -28,7 +28,7 @@ sandbox folder is removed afterwards unless `--keep`.
 Your clipboard, running clipsync, real group (family-a), history and settings are never
 reached.
 
-## Checks (live mode, 28)
+## Checks (live mode, 30)
 
 1. the test group is up (both daemons connected, the phone online); Win11Clip follows the feed;
 2. a text copied on the phone reaches the history, credited to Test phone;
@@ -36,8 +36,9 @@ reached.
 4. a local copy has no device and still syncs to the phone;
 5. a second phone text is credited, and the local copy is still not;
 6. the popup opens (second instance over the private bus); Down, then Ctrl+Enter on the local
-   item puts it on the phone, clipsync logs `send requested: sent`, the app logs `Ok("sent")`,
-   and the history has no duplicate;
+   item puts it on the phone, clipsync logs `send requested: sent`, the app logs `Ok("sent")`
+   and shows "Sent to Test phone" (Send flow B), the history has no duplicate and the item kept
+   its place (B53);
 7. picker pastes (Win11Clip B44): a copy made right after Send to devices still reaches the
    phone (B45); one pick each from the symbols, kaomoji and emoji tabs is pasted, with an
    `ignore-next` for each write; the phone's clipboard, sampled every 50 ms, never shows a
