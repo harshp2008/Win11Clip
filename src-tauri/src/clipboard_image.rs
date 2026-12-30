@@ -14,7 +14,7 @@ use std::io::Cursor;
 pub const DIRECT_LIMIT: u64 = 8 * 1024 * 1024;
 
 /// Whether arboard writes through the Wayland data-control protocol (the same test it makes).
-fn data_control() -> bool {
+pub(crate) fn data_control() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
         && wl_clipboard_rs::utils::is_primary_selection_supported().is_ok()
 }

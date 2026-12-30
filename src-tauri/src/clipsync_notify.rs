@@ -20,6 +20,7 @@
 //! notices changes by content, so it would not see that write and would use the notice up on the
 //! next real copy instead.
 
+use crate::clipboard_formats;
 use crate::clipboard_manager::calculate_hash;
 use crate::image_store::Png;
 use std::ffi::OsStr;
@@ -72,11 +73,18 @@ pub trait Probe: Send + 'static {
 pub struct SystemClipboard;
 
 impl Probe for SystemClipboard {
+    // Only what is offered is asked for (clipboard_formats.rs, Win11Clip B60).
     fn text(&mut self) -> Option<String> {
+        if !clipboard_formats::may_have(clipboard_formats::offered(), |f| f.text) {
+            return None;
+        }
         arboard::Clipboard::new().ok()?.get_text().ok()
     }
 
     fn image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        if !clipboard_formats::may_have(clipboard_formats::offered(), |f| f.image) {
+            return None;
+        }
         let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
         Some((image.width, image.height, image.bytes.into_owned()))
     }

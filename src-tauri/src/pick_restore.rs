@@ -12,6 +12,7 @@
 //! before the restore keeps the first snapshot, so a fast run of picks is one snapshot and one
 //! restore.
 
+use crate::clipboard_formats;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -196,29 +197,40 @@ impl Board for SystemBoard {
         let Ok(mut clipboard) = arboard::Clipboard::new() else {
             return Snapshot::Empty;
         };
-        if let Ok(files) = clipboard.get().file_list() {
-            if !files.is_empty() {
-                return Snapshot::Files(files);
+        // Only what is offered is asked for (clipboard_formats.rs, Win11Clip B60).
+        let formats = clipboard_formats::offered();
+        if clipboard_formats::may_have(formats, |f| f.files) {
+            if let Ok(files) = clipboard.get().file_list() {
+                if !files.is_empty() {
+                    return Snapshot::Files(files);
+                }
             }
         }
         // Text first, as the history watcher reads it (app/watchers.rs).
-        if let Ok(text) = clipboard.get_text() {
-            if !text.is_empty() {
-                let html = clipboard.get().html().ok().filter(|h| !h.trim().is_empty());
-                return Snapshot::Text { text, html };
+        if clipboard_formats::may_have(formats, |f| f.text) {
+            if let Ok(text) = clipboard.get_text() {
+                if !text.is_empty() {
+                    let html = clipboard.get().html().ok().filter(|h| !h.trim().is_empty());
+                    return Snapshot::Text { text, html };
+                }
             }
         }
-        if let Ok(image) = clipboard.get_image() {
-            return Snapshot::Image {
-                width: image.width,
-                height: image.height,
-                rgba: image.bytes.into_owned(),
-            };
+        if clipboard_formats::may_have(formats, |f| f.image) {
+            if let Ok(image) = clipboard.get_image() {
+                return Snapshot::Image {
+                    width: image.width,
+                    height: image.height,
+                    rgba: image.bytes.into_owned(),
+                };
+            }
         }
         Snapshot::Empty
     }
 
     fn text(&mut self) -> Option<String> {
+        if !clipboard_formats::may_have(clipboard_formats::offered(), |f| f.text) {
+            return None;
+        }
         arboard::Clipboard::new().ok()?.get_text().ok()
     }
 

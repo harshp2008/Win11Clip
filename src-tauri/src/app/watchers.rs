@@ -2,6 +2,7 @@
 //! the clipsync status feed.
 
 use crate::*;
+use win11clip_lib::clipboard_formats;
 
 /// Makes the thumbnails that items from before B43 lack (thumbnail.rs), one item at a time with
 /// the history unlocked meanwhile, then saves and tells the list once.
@@ -122,8 +123,15 @@ pub(crate) fn start_clipboard_watcher(
                 }
             }
 
+            // Only what the owner offers is asked for (clipboard_formats.rs): asking `xclip`
+            // for text while it holds a large picture leaves it answering nobody
+            // (Win11Clip B60).
+            let formats = clipboard_formats::offered();
+
             // Text
-            if let Ok(text) = manager.get_current_text() {
+            if let Some(Ok(text)) =
+                clipboard_formats::may_have(formats, |f| f.text).then(|| manager.get_current_text())
+            {
                 if !text.is_empty() {
                     let text_hash = win11clip_lib::clipboard_manager::calculate_hash(&text);
 
@@ -155,7 +163,10 @@ pub(crate) fn start_clipboard_watcher(
             // through the X server each time.
             if win11clip_lib::x11_image::offered().is_some() {
                 manager.forget_pasted_image();
-            } else if let Ok(Some((image_data, hash))) = manager.get_current_image() {
+            } else if let Some(Ok(Some((image_data, hash)))) =
+                clipboard_formats::may_have(formats, |f| f.image)
+                    .then(|| manager.get_current_image())
+            {
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;

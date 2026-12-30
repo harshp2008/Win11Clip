@@ -8,8 +8,11 @@ use common::{encode, noise, png, TempDir};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+use win11clip_lib::clipboard_formats::{self, Formats};
 use win11clip_lib::clipboard_image::{self, DIRECT_LIMIT};
+use win11clip_lib::clipsync_notify::{Probe, SystemClipboard};
 use win11clip_lib::image_store::Png;
+use win11clip_lib::pick_restore::{Board, Snapshot, SystemBoard};
 use win11clip_lib::x11_image;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, CreateWindowAux, WindowClass};
@@ -178,6 +181,15 @@ fn large_pictures_reach_the_clipboard() {
     assert!(xclip_read("image/png") == bytes);
     assert!(other.join().unwrap() == bytes);
 
+    assert_eq!(
+        clipboard_formats::offered(),
+        Some(Formats {
+            text: false,
+            image: true,
+            files: false
+        })
+    );
+
     // Another program takes the clipboard: the offer ends.
     let mut xclip = Command::new("xclip")
         .args(["-selection", "clipboard", "-i"])
@@ -212,6 +224,52 @@ fn large_pictures_reach_the_clipboard() {
     clipboard_image::set_png(&Png::Bytes(small.into())).unwrap();
     wait_for("the large offer to end", || x11_image::offered().is_none());
     assert_eq!(arboard_pixels().len(), 40 * 30 * 4);
+
+    // xclip answers a request for any format with its data: asked for text while it holds a
+    // large picture it stops answering (Win11Clip B60). So the formats are asked first.
+    std::fs::write(&file, &bytes).unwrap();
+    let mut owner = Command::new("xclip")
+        .args(["-quiet", "-selection", "clipboard", "-t", "image/png", "-i"])
+        .arg(&file)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // (The small picture before it offers the same format: wait for this one's bytes.)
+    wait_for("xclip to own the clipboard", || {
+        xclip_read("image/png") == bytes
+    });
+    assert_eq!(
+        clipboard_formats::offered(),
+        Some(Formats {
+            text: false,
+            image: true,
+            files: false
+        })
+    );
+    let mut board = SystemBoard;
+    assert_eq!(board.text(), None);
+    assert!(SystemClipboard.text().is_none());
+    let what = match board.read() {
+        Snapshot::Image { rgba, .. } if rgba == *picture.as_raw() => "the picture".to_string(),
+        Snapshot::Image { width, height, .. } => format!("another picture, {width}x{height}"),
+        Snapshot::Text { text, .. } => format!("text of {} bytes", text.len()),
+        Snapshot::Files(files) => format!("{} files", files.len()),
+        Snapshot::Empty => format!(
+            "nothing; arboard: {:?}",
+            arboard::Clipboard::new()
+                .unwrap()
+                .get_image()
+                .map(|i| i.width)
+        ),
+    };
+    assert_eq!(what, "the picture", "what gets saved for later");
+    assert!(xclip_read("image/png") == bytes, "xclip still answers");
+    let _ = owner.kill();
+    let _ = owner.wait();
+    wait_for("no owner", || {
+        clipboard_formats::offered() == Some(Formats::default())
+    });
 
     // A picture that cannot be read is an error, not silence.
     let missing = Png::File(dir.0.join("no-such.png"));
