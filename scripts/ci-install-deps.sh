@@ -11,6 +11,8 @@ packages=(
   libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
   libgtk-3-dev libglib2.0-dev
 )
+# A job that needs more names them as arguments.
+packages+=("$@")
 
 retry() {
   local n
