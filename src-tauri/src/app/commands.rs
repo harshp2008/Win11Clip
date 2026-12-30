@@ -169,7 +169,7 @@ pub(crate) fn get_user_settings() -> Result<UserSettings, String> {
 }
 
 /// Saves the settings (keeping the start-at-login choice, which only `set_start_at_login` writes),
-/// applies the history size, clipsync activity and tray icon, and sends `app-settings-changed` to
+/// applies the history size, paste formatting, clipsync activity and tray icon, and sends `app-settings-changed` to
 /// every window.
 #[tauri::command]
 pub(crate) fn set_user_settings(
@@ -190,6 +190,7 @@ pub(crate) fn set_user_settings(
         if clipboard_manager.get_max_history_size() != new_settings.max_history_size {
             clipboard_manager.set_max_history_size(new_settings.max_history_size);
         }
+        clipboard_manager.set_keep_formatting(new_settings.keep_formatting_on_paste);
     }
 
     // Emit event to notify all windows that settings have changed

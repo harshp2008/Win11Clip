@@ -100,7 +100,11 @@ From history (`paste_item` in `app/commands.rs`):
 
 1. Tell clipsync the next change is a paste (`clipsync_notify::paste`, skipped if clipsync is
    not there), then put the item on the clipboard (`ClipboardManager::prepare_item_for_paste`,
-   which also marks it so the watcher does not add it again).
+   which also marks it so the watcher does not add it again). Rich text goes on as HTML with
+   its plain text, or as the plain text with "Keep formatting when pasting" off. The HTML
+   stays because `main` holds one `arboard` handle for the app's life: without it arboard
+   hands the clipboard to the clipboard manager after each write, and GNOME's keeps the text
+   only (B22, B31).
 2. `PasteHelper::execute_paste_pipeline` (`app/paste.rs`): hide the popup, wait 70 ms, give
    focus back to the saved target window, wait 120 ms, send Ctrl+V (Ctrl+Shift+V with Shift,
    for terminals).
@@ -193,7 +197,7 @@ and `fix/round3` ([experiments/2026-12-30-round3.md](experiments/2026-12-30-roun
 ## Tests
 
 - `scripts/cargo-test-sandboxed.sh`: all Rust tests with a throwaway HOME (some write
-  `~/.config`). One known failure on machines with Adaptive Dock: B27.
+  `~/.config`). CI runs it too (`.github/workflows/ci.yml`, job Test).
 - `npm run lint`, `npx prettier --check "src/**/*.{ts,tsx,css}"`, `npm run build`,
   `npm run test:unit` (pure frontend logic, `node --test`).
 - `scripts/gui-test/run.sh flows.py` and `layout.py`: the real app in a nested headless GNOME

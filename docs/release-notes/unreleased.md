@@ -20,6 +20,8 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 
 ## What was fixed
 
+- Rich text kept its formatting in the history but pasted as plain text (Win11Clip B22). It now pastes formatted where the target takes it. Settings: "Keep formatting when pasting" (on).
+- Switches in Settings next to a long description were squashed, with the knob outside the track (Win11Clip B64).
 - A picture over about 16 MB as PNG never reached the clipboard, and nothing said so (Win11Clip B23). It now pastes.
 - A picture of a few MB copied with `xclip` (many screenshot scripts use it) did not enter the history, and could not be pasted anywhere until something else was copied (Win11Clip B60).
 - A paste that failed did nothing and said nothing. The popup now says why ("Not pasted: …") (Win11Clip B61).

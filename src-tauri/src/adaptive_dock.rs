@@ -30,76 +30,48 @@ pub const BYPASS_VALUE: &str = "bypass";
 
 /// Checks if the Adaptive Dock extension is installed or enabled in GNOME Shell.
 pub fn is_adaptive_dock_installed() -> bool {
-    // 1. Check user extension directory: ~/.local/share/gnome-shell/extensions/adaptive-dock@harsh.patel
-    if let Some(data_dir) = dirs::data_dir() {
-        let user_ext_path = data_dir
-            .join("gnome-shell")
-            .join("extensions")
-            .join(ADAPTIVE_DOCK_EXTENSION_UUID);
-        if user_ext_path.exists() {
-            return true;
-        }
-    }
+    is_installed_in(&extension_roots(), gnome_extensions_list)
+}
 
-    // Fallback: check $HOME/.local/share/gnome-shell/extensions/... directly if dirs::data_dir() differed
+/// The folders GNOME Shell loads extensions from: the user's, then the system's.
+fn extension_roots() -> Vec<PathBuf> {
+    let mut data_dirs: Vec<PathBuf> = dirs::data_dir().into_iter().collect();
+    // `$HOME/.local/share` as well, in case `XDG_DATA_HOME` points somewhere else.
     if let Ok(home) = std::env::var("HOME") {
-        let home_ext_path = PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("gnome-shell")
-            .join("extensions")
-            .join(ADAPTIVE_DOCK_EXTENSION_UUID);
-        if home_ext_path.exists() {
-            return true;
-        }
+        data_dirs.push(Path::new(&home).join(".local/share"));
     }
+    data_dirs.push(PathBuf::from("/usr/share"));
+    data_dirs.push(PathBuf::from("/usr/local/share"));
+    data_dirs
+        .into_iter()
+        .map(|dir| dir.join("gnome-shell/extensions"))
+        .collect()
+}
 
-    // 2. Check system extension directories:
-    // /usr/share/gnome-shell/extensions/adaptive-dock@harsh.patel
-    // /usr/local/share/gnome-shell/extensions/adaptive-dock@harsh.patel
-    let sys_paths = [
-        Path::new("/usr/share/gnome-shell/extensions").join(ADAPTIVE_DOCK_EXTENSION_UUID),
-        Path::new("/usr/local/share/gnome-shell/extensions").join(ADAPTIVE_DOCK_EXTENSION_UUID),
-    ];
-    for p in &sys_paths {
-        if p.exists() {
-            return true;
-        }
-    }
-
-    // 3. Query GNOME extensions via CLI: `gnome-extensions list --enabled`
-    if let Ok(output) = std::process::Command::new("gnome-extensions")
-        .args(["list", "--enabled"])
-        .output()
-    {
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if stdout
-                .lines()
-                .any(|l| l.trim() == ADAPTIVE_DOCK_EXTENSION_UUID)
-            {
-                return true;
-            }
-        }
-    }
-
-    // Also query all installed extensions via `gnome-extensions list`
-    if let Ok(output) = std::process::Command::new("gnome-extensions")
+/// What `gnome-extensions list` prints (every installed extension, enabled or not), or `None`
+/// when it cannot run.
+fn gnome_extensions_list() -> Option<String> {
+    let output = std::process::Command::new("gnome-extensions")
         .arg("list")
         .output()
-    {
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if stdout
-                .lines()
-                .any(|l| l.trim() == ADAPTIVE_DOCK_EXTENSION_UUID)
-            {
-                return true;
-            }
-        }
-    }
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
 
-    false
+/// Installed when one of `roots` holds the extension, else when `list` names it. `list` runs
+/// only when no folder holds it.
+fn is_installed_in(roots: &[PathBuf], list: impl FnOnce() -> Option<String>) -> bool {
+    roots
+        .iter()
+        .any(|root| root.join(ADAPTIVE_DOCK_EXTENSION_UUID).exists())
+        || list().is_some_and(|names| {
+            names
+                .lines()
+                .any(|name| name.trim() == ADAPTIVE_DOCK_EXTENSION_UUID)
+        })
 }
 
 /// Returns the path to the dock app states JSON file:
@@ -294,7 +266,7 @@ mod tests {
     }
 
     /// Points `XDG_CONFIG_HOME` at a directory for the life of the guard, then puts it back.
-    /// Only that variable is touched: `HOME` is also read by `is_adaptive_dock_installed`.
+    /// Only that variable is touched.
     struct ConfigHome {
         previous: Option<std::ffi::OsString>,
     }
@@ -363,11 +335,50 @@ mod tests {
         assert!(!register_bypass_to_path(&file_path).unwrap());
     }
 
+    // These stand in their own folders and their own `gnome-extensions list`, so they give the
+    // same answer whether or not this machine has Adaptive Dock (Win11Clip B27).
+
     #[test]
-    fn test_is_adaptive_dock_installed() {
-        let installed = is_adaptive_dock_installed();
-        // Since adaptive-dock@harsh.patel is installed on this test machine, it should return true
-        assert!(installed);
+    fn installed_when_an_extension_folder_holds_it() {
+        let temp_dir = TempDir::new();
+        let empty = temp_dir.path().join("empty");
+        let holding = temp_dir.path().join("holding");
+        fs::create_dir_all(holding.join(ADAPTIVE_DOCK_EXTENSION_UUID)).unwrap();
+
+        assert!(is_installed_in(&[empty, holding], || panic!(
+            "gnome-extensions is not needed"
+        )));
+    }
+
+    #[test]
+    fn installed_when_only_gnome_extensions_lists_it() {
+        let temp_dir = TempDir::new();
+        let roots = [temp_dir.path().to_path_buf()];
+        let list = format!("other@example.com\n{ADAPTIVE_DOCK_EXTENSION_UUID}\n");
+
+        assert!(is_installed_in(&roots, || Some(list)));
+    }
+
+    #[test]
+    fn not_installed_when_no_folder_holds_it_and_the_list_does_not_name_it() {
+        let temp_dir = TempDir::new();
+        let roots = [temp_dir.path().to_path_buf()];
+        let list = format!("other@example.com\n{ADAPTIVE_DOCK_EXTENSION_UUID}.old\n");
+
+        assert!(!is_installed_in(&roots, || Some(list)));
+        assert!(!is_installed_in(&roots, || None));
+        assert!(!is_installed_in(&[], || None));
+    }
+
+    #[test]
+    fn extension_folders_include_the_system_ones() {
+        let roots = extension_roots();
+        for root in [
+            "/usr/share/gnome-shell/extensions",
+            "/usr/local/share/gnome-shell/extensions",
+        ] {
+            assert!(roots.iter().any(|r| r == Path::new(root)), "{root}");
+        }
     }
 
     #[test]

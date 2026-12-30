@@ -367,6 +367,7 @@ class Target:
         self.file = OUT / f"{title}.txt"
         self.file.write_text("")
         Path(str(self.file) + ".timeline").write_text("")
+        Path(str(self.file) + ".html").unlink(missing_ok=True)
         env = {"GDK_BACKEND": "x11"} if kind.endswith("-x11") else {"GDK_BACKEND": "wayland"}
         self.proc = session.spawn(
             title, [sys.executable, str(HERE / "target.py"), kind.removesuffix("-x11"), title, str(self.file)], **env
@@ -381,6 +382,11 @@ class Target:
 
     def text(self):
         return self.file.read_text()
+
+    def html(self):
+        """The text/html the clipboard offered at the last paste (gtk4 target), or ""."""
+        path = Path(str(self.file) + ".html")
+        return path.read_text(errors="replace") if path.exists() else ""
 
     def timeline(self):
         """Every change of the text so far: [(CLOCK_MONOTONIC ms, text)]."""

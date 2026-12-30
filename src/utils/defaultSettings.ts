@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   always_on_top: true,
   keep_open_after_picker_paste: true,
   start_at_login: null,
+  keep_formatting_on_paste: true,
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
   show_clipsync_activity: true,

@@ -46,12 +46,15 @@ Each scenario gets its own shell, app, target window and empty app data.
 | Scenario | Checks |
 |---|---|
 | `text_click`, `text_enter` | a history text item pastes by click and by Enter; the popup hides; one `clipsync ignore-next` |
+| `rich_paste` | a rich text item arrives with its `text/html`, through Mutter (Win11Clip B22) |
+| `rich_paste_plain` | with "Keep formatting when pasting" off, no `text/html` is offered |
+| `formatting_switch` | turning it off in the Settings window counts at once, without a restart |
 | `image_click` | a history image pastes (the target reads an 8x6 PNG) |
 | `big_image_click` | an old history (picture inside `history.json`) with a PNG over 16 MiB: it is backed up, the picture moves into a file byte for byte, and a click pastes it (Win11Clip B23, B59) |
 | `big_image_copy` | `xclip` copies a PNG over 16 MiB: it enters the history as a file with a thumbnail, `history.json` stays small, and after another copy a click pastes it (B59, B60) |
 | `image_file_gone_says_so` | a picture whose file was deleted: a click shows "Not pasted: …", the popup stays, nothing is pasted |
 | `terminal_shift` | Shift+click pastes into a VTE terminal; the app sends Ctrl+Shift+V |
-| `open_and_escape` | what Super+V runs (`--clipboard` to the running app): focused, kept above, Escape hides, focus returns; no focus-stealing notice |
+| `open_and_escape` | what Super+V runs (`--clipboard` to the running app): focused, kept above, the target window saved (Win11Clip B24), Escape hides, focus returns; no focus-stealing notice |
 | `click_away` | after the pointer was over the popup, clicking another window closes it (Win11Clip B30) |
 | `drag_handle` | dragging the handle moves the popup and does not close it |
 | `tab_switch` | `--clipboard` while the emoji tab is open switches in place and Enter pastes (Win11Clip B28) |

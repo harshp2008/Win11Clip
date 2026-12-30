@@ -52,6 +52,12 @@ HISTORY = [
      "timestamp": "2026-12-24T07:00:00Z", "pinned": False, "preview": "Image (8x6) #1"},
 ]
 
+RICH_HISTORY = [
+    {"id": "id-rich", "content": {"type": "RichText", "data": {"plain": "W11C-TEST-rich",
+                                                             "html": "<b>W11C-TEST</b>-rich"}},
+     "timestamp": "2026-12-24T09:00:00Z", "pinned": False, "preview": "W11C-TEST-rich"},
+]
+
 # A copy of Harsh's user_settings.json of 2026-12-24 (no keep_open key: an older file).
 HARSH_SETTINGS = {
     "theme_mode": "system", "dark_background_opacity": 0.7, "light_background_opacity": 0.7,
@@ -216,6 +222,59 @@ def text_enter(f: Flow):
     f.check("popup hides", f.wait_hidden())
 
 
+def rich_paste(f: Flow, settings=None):
+    """A rich text item arrives with its HTML, through Mutter (Win11Clip B22)."""
+    f.start(history=RICH_HISTORY, settings=settings)
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    try:
+        wait_for(f.t.html, 3, "the html")
+    except TimeoutError:
+        pass
+    f.check("with its HTML", "<b>W11C-TEST</b>-rich" in f.t.html(), repr(f.t.html()))
+    f.check("popup hides", f.wait_hidden())
+
+
+def rich_paste_plain(f: Flow):
+    """With "Keep formatting when pasting" off, only the plain text is offered."""
+    f.start(history=RICH_HISTORY, settings={"keep_formatting_on_paste": False})
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    time.sleep(1.0)
+    f.check("no HTML offered", f.t.html() == "", repr(f.t.html()))
+
+
+def formatting_switch(f: Flow):
+    """Turning "Keep formatting when pasting" off in Settings counts at once, without a restart."""
+    f.start(history=RICH_HISTORY)
+    f.s.spawn("settings", [str(SANDBOX / "bin/win11clip-bin"), "--settings"])
+    wait_for(lambda: (f.s.window("Settings - Win11Clip") or {}).get("w"), 10, "Settings")
+    window = f.s.window("Settings - Win11Clip")
+    at = lambda dx, dy: (window["x"] + dx, window["y"] + dy)
+    time.sleep(2)
+    f.s.scroll(*at(240, 313), 3)
+    time.sleep(0.8)
+    f.s.shot("formatting_switch")
+    f.s.click(*at(411, 401))
+    settings = CONFIG / "user_settings.json"
+    try:
+        wait_for(lambda: json.loads(settings.read_text()).get("keep_formatting_on_paste") is False, 3, "save")
+    except TimeoutError:
+        pass
+    f.check("the switch saves the setting off",
+            json.loads(settings.read_text()).get("keep_formatting_on_paste") is False, settings.read_text())
+    f.s.click(*at(408, 532))  # Done
+    time.sleep(0.8)
+    f.t.focus()
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    time.sleep(1.0)
+    f.check("no HTML, without a restart", f.t.html() == "", repr(f.t.html()))
+
+
 def image_click(f: Flow):
     f.start()
     f.open("clipboard")
@@ -242,6 +301,10 @@ def open_and_escape(f: Flow):
     popup = f.open("clipboard")
     f.check("popup opens focused", popup and popup["focus"], popup)
     f.check("popup is kept above", (f.s.popup() or {}).get("above"), f.s.popup())
+    # GNOME hands the focus back by itself, so a target that was never saved does not show in the
+    # other checks: ask the app's log (Win11Clip B24).
+    saved = [line for line in f.s.app_log().splitlines() if "Saved target window" in line]
+    f.check("the target window is saved on the shortcut's path", saved, f.s.app_log()[-300:])
     f.s.key(KEY_ESC)
     f.check("Escape hides the popup", f.wait_hidden())
     time.sleep(0.3)
@@ -1132,7 +1195,7 @@ def image_file_gone_says_so(f: Flow):
 
 
 SCENARIOS = {fn.__name__: fn for fn in [
-    text_click, text_enter, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
+    text_click, text_enter, rich_paste, rich_paste_plain, formatting_switch, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,

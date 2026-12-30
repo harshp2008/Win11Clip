@@ -221,6 +221,8 @@ pub struct ClipboardManager {
     max_history_size: usize,
     /// See [`ClipboardManager::set_next_source`].
     next_source: Option<crate::clipsync_feed::ItemSource>,
+    /// The "Keep formatting when pasting" setting.
+    keep_formatting: bool,
 }
 
 impl ClipboardManager {
@@ -257,6 +259,7 @@ impl ClipboardManager {
             max_unpinned_bytes: image_store::MAX_UNPINNED_BYTES,
             max_history_size: max_size,
             next_source: None,
+            keep_formatting: true,
         }
     }
 
@@ -270,6 +273,11 @@ impl ClipboardManager {
     /// The pictures' folder.
     pub fn images(&self) -> &Store {
         &self.images
+    }
+
+    /// Whether rich text items are written with their HTML (the default) or as plain text.
+    pub fn set_keep_formatting(&mut self, keep: bool) {
+        self.keep_formatting = keep;
     }
 
     /// Updates the maximum history size and enforces the new limit
@@ -1100,8 +1108,13 @@ impl ClipboardManager {
                 self.set_text_robust(text)?;
             }
             ClipboardContent::RichText { plain, html } => {
-                // Set HTML with plain text as fallback - this preserves formatting
-                self.set_html_robust(html, plain)?;
+                if self.keep_formatting {
+                    // HTML with the plain text as fallback. It stays on offer because the app
+                    // holds a clipboard handle for its whole life (main.rs, Win11Clip B22).
+                    self.set_html_robust(html, plain)?;
+                } else {
+                    self.set_text_robust(plain)?;
+                }
             }
             ClipboardContent::Image { .. } => {
                 let written = self

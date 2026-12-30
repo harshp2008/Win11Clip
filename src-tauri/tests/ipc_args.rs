@@ -148,6 +148,34 @@ fn invocations(source: &str) -> Vec<(String, Vec<String>)> {
     found
 }
 
+/// `paste_item` and `paste_text` take `shiftHeld` as an `Option`, so a call that leaves it out
+/// pastes with Ctrl+V, which a terminal does not take: emoji, symbols and kaomojis could not be
+/// pasted into one (Win11Clip B25).
+#[test]
+fn every_paste_call_says_whether_shift_is_held() {
+    let mut files = Vec::new();
+    source_files(&repo_root().join("src"), &["ts", "tsx"], &mut files);
+
+    let mut calls = BTreeSet::new();
+    let mut wrong = Vec::new();
+    for file in files {
+        for (command, keys) in invocations(&fs::read_to_string(&file).unwrap()) {
+            if command != "paste_item" && command != "paste_text" {
+                continue;
+            }
+            let file = file.file_name().unwrap().to_string_lossy().into_owned();
+            if !keys.iter().any(|key| key == "shiftHeld") {
+                wrong.push(format!("{file}: {command} without shiftHeld"));
+            }
+            calls.insert(file);
+        }
+    }
+
+    // History, emoji, symbols and kaomojis.
+    assert_eq!(calls.len(), 4, "paste calls found in {calls:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn frontend_argument_names_match_the_rust_commands() {
     let commands = rust_commands();
