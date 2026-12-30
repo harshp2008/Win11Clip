@@ -16,6 +16,7 @@ pub(crate) fn start_clipsync_feed(
             || CLIPSYNC_FEED_ON.load(Ordering::SeqCst),
             &feed,
             |mut view| {
+                log_tiles(&view);
                 let credits = std::mem::take(&mut view.credits);
                 if !credits.is_empty() {
                     let mut manager = clipboard_manager.lock();
@@ -51,9 +52,28 @@ pub(crate) fn claim_source(
         );
     }
     if feed.view().pending.len() != shown_before {
-        let _ = app.emit("clipsync-feed", feed.view());
+        let view = feed.view();
+        log_tiles(&view);
+        let _ = app.emit("clipsync-feed", view);
     }
     source
+}
+
+/// Logs the placeholder tiles when their count changes (counts only, no content). The live
+/// check (scripts/clipsync-live, `--slow`) times these lines.
+fn log_tiles(view: &clipsync_feed::View) {
+    static LAST: parking_lot::Mutex<(usize, usize)> = parking_lot::const_mutex((0, 0));
+    let arriving = view
+        .pending
+        .iter()
+        .filter(|p| p.state == clipsync_feed::State::Arriving)
+        .count();
+    let tiles = (arriving, view.pending.len() - arriving);
+    let mut last = LAST.lock();
+    if *last != tiles {
+        *last = tiles;
+        println!("[clipsync] placeholders: {} arriving, {} failed", tiles.0, tiles.1);
+    }
 }
 
 /// Polls the system clipboard and adds new text, rich text and images to the history (skipping
