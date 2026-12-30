@@ -4,13 +4,14 @@
 session (the real compositor, the real spawn-at, the real window-calls extension, the real
 windows such as the UScreen monitor's), next to the installed app and without touching it.
 
-    scripts/real-session/run.py [--variant BIN] [--keep] [--idle-min 300] [reveal] [picks] [layout]
+    scripts/real-session/run.py [--variant BIN] [--keep] [--idle-min 300] [reveal] [picks] [layout] [send]
 
 | Scenario | Checks | ux-round2 item |
 |---|---|---|
 | `reveal` | 8 shows through spawn-at, alternating emoji and clipboard: each is revealed by the page's first painted frame (`content opacity 1 (page painted)`), less than 300 ms after the map, never by the fallback; the tab was applied before the show | 3 |
 | `picks` | the emoji picker kept open, his settings: 3 × 20 clicks at 50–100 ms and 3 × 50 clicks at 30 ms on one emoji. Every pick pasted (the log's `Pasted (N chars)` adds up), one Ctrl+F24 per paste in the target, nothing given up or pasted the ordinary way, the popup still open and focused | 1 |
 | `layout` | dark and light: no text in the rows' last 40 px; Shift+F10 on the last row places the whole menu inside the popup; the pointer on the scrollbar changes nothing left of the rows | 2, 4, 6 |
+| `send` | Send flow B (2026-12-30). clipsync running (a fake control socket in the sandbox, set as `CLIPSYNC_CONTROL_SOCKET`; never the real one), dark and light: holding Ctrl (the test's own keyboard) puts the cue on the hovered row and changes only that row; a click sends once, the notice names the phone, the popup stays open and focused; releasing Ctrl hides the cue. clipsync stopped (a socket nothing listens on) and absent: no cue, the click pastes (the popup hides), nothing fails | send-ctrl |
 
 What it cannot do on the real session: capture the first composited frames of a show (that needs
 the nested shell's test extension, `flows.py tab_first_frame`), check the order of pasted emojis

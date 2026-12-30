@@ -74,6 +74,12 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `tab_first_frame` | 6 alternations emoji ↔ clipboard through the real spawn-at (`Session.open_tab(spawn_at=True)`): the first 8 composited frames of the popup (`T.capture`) are blank or the new tab, never the old one (B36, issue 5) |
 | `tab_first_frame_direct` | the same without spawn-at (4 alternations) |
 | `first_show_after_start` | the first Super+. after a background start (as at login): every frame painted until the popup settles is blank or the emoji tab, and the start's own brief map left the content hidden (B41) |
+| `ctrl_hold_cue_sends` | Send flow B: holding Ctrl puts the cue on the hovered row (the page's `send cue:` log line), it follows the pointer, a click sends once and pastes nothing, the popup stays, the item keeps its place in `history.json` (B53), releasing Ctrl hides the cue (B54), the notice reads "Sent to Test phone", a plain click pastes again |
+| `ctrl_hold_keyboard` | no row under the pointer: the cue is on the selected row, Ctrl+Down moves it, Enter with Ctrl held sends that row |
+| `ctrl_hold_clipsync_absent`, `ctrl_hold_clipsync_stopped`, `ctrl_hold_clipsync_quits` | clipsync not there, stopped (a socket file nothing listens on), or quitting while the popup is open: holding Ctrl shows no cue, Ctrl+click pastes, nothing fails; stopped: the menu has no Send to devices |
+| `send_notice_words` | the fake clipsync answers "not connected", "paused", "sent": the notice reads "Not connected: it goes out when clipsync reconnects", "Not sent: sending is paused in clipsync", "Sent to Test phone"; never "clipsync: …" |
+| `ctrl_f_with_send_mode` | with clipsync on, Ctrl+F opens the search and shows no cue; typing, Down, Enter paste the match |
+| `shift_click_with_clipsync` | Shift+click pastes into a terminal (Ctrl+Shift+V) while clipsync runs; no send |
 | `emoji_rate_50`, `emoji_rate_100`, `emoji_rate_200` | 10 clicks on different emojis at 50, 100 or 200 ms (timed inside the shell): all 10 arrive once, in order, the popup stays open. Each pick's latency, click to the target's text change, on one clock (CLOCK_MONOTONIC: the target's timeline and the app's `[W11C_PICK]` traces), goes to `latency-NAME-RUN.json` (B46, B48) |
 
 ## Layout checks (`layout.py`)
@@ -87,17 +93,23 @@ window image (`T.windowImage`, no pointer in it).
 | `row_text_column` | no text pixels in the rows' last 40 px with no row hovered (B37) |
 | `menu_near_bottom` | right-click at the bottom right, "…" of the bottom row, Shift+F10 on the last row: the whole menu inside the popup (from its `item menu:` log line), "…" opens above its row (B40) |
 | `scrollbar_gutter` | pointer on the scrollbar at w-9 (out of the 5 px where a press resizes the popup, B50), then pressed: nothing changes left of w-15 (the rows end 16 px from the edge); a thumb 2 to 5 px wide at rest grows by 3 to 9 px on hover; dragging it scrolls the list (B38, B39, B49) |
+| `send_cue_layout` | Send flow B: holding Ctrl over a row changes pixels only inside that row (outline along its whole width, send icon); after Ctrl+click only the row's icon changes above the bottom notice and the notice shows; the item keeps its place; once the notice is gone and Ctrl released the popup is as before (the "Nm ago" digits are ignored there, they tick over a minute) |
 | `image_rows` | six pictures of the layout spec's table (wide, tall, small, pixel art, with alpha): popup 360 × 400, no type icon, the frame about 270 px wide and its height by the spec's rule, the card 34 to 38 px taller than the frame, "W × H" in the footer, old images get a thumbnail at start (B42, B43) |
 
 `run.sh --keep layout.py shots LABEL` writes `layout-{rows,hover,menu,scrollbar}-{dark,light}-LABEL.png`
 (the ones in `docs/img/ux-round2/`); since round 3 it also takes the scrollbar at rest and hovered
 on the list and the emoji tab. `run.sh --keep layout.py image-shots LABEL` writes the image rows
-(`docs/img/round3/`). The menu's placement logic also has unit tests without a
+(`docs/img/round3/`), and `run.sh --keep layout.py send-shots LABEL` the Send flow pictures
+(`send-{hovered,cue,sent}-THEME-LABEL.png`, in `docs/img/send-ctrl/`). The menu's placement logic also has unit tests without a
 browser: `npm run test:unit`.
 
 `Flow.start(clipsync=True)` runs a fake clipsync control socket (`Session.fake_clipsync`): it
-answers `subscribe` with a snapshot (one phone) and every other request with `0 sent`, and
-records them. `shots.py LABEL [menu]` takes the pictures of an item under the pointer (and its
+answers `subscribe` with a snapshot (one phone), `status` with `0 {...}`, and every other
+request with `Session.clipsync_reply` (`0 sent` unless a scenario sets another of clipsync's
+answers), and records them. `Session.stop_fake_clipsync()` makes clipsync quit;
+`Session.stale_clipsync_socket()` gives a socket file nothing listens on (a stopped clipsync).
+The page's `send cue: row=N left= top= right= bottom=` and `send notice: STATE TEXT` lines
+(`W11C_SHOW_DEBUG=1`) tell the scenarios where the cue is and what the notice says. `shots.py LABEL [menu]` takes the pictures of an item under the pointer (and its
 menu) in dark and light theme, cropped to the popup.
 
 ## What it does not cover
