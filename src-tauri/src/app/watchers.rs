@@ -16,8 +16,11 @@ pub(crate) fn start_thumbnail_backfill(
         }
         let started = std::time::Instant::now();
         let mut changed = 0;
-        for (id, base64) in todo {
-            let Some((thumb, alpha)) = win11clip_lib::thumbnail::for_stored(&base64) else {
+        for (id, png) in todo {
+            let Ok(bytes) = png.bytes() else {
+                continue;
+            };
+            let Some((thumb, alpha)) = win11clip_lib::thumbnail::for_stored(&bytes) else {
                 continue;
             };
             if clipboard_manager.lock().set_thumb(&id, thumb, alpha) {
@@ -25,7 +28,7 @@ pub(crate) fn start_thumbnail_backfill(
             }
         }
         if changed > 0 {
-            let manager = clipboard_manager.lock();
+            let mut manager = clipboard_manager.lock();
             manager.save_history();
             let _ = app.emit("history-sync", &manager.get_history());
             println!(
@@ -147,8 +150,12 @@ pub(crate) fn start_clipboard_watcher(
                 }
             }
 
-            // Image
-            if let Ok(Some((image_data, hash))) = manager.get_current_image() {
+            // Image. Not read while the clipboard holds the large picture Win11Clip offers
+            // (x11_image.rs): it is known, and reading it twice a second would take it all
+            // through the X server each time.
+            if win11clip_lib::x11_image::offered().is_some() {
+                manager.forget_pasted_image();
+            } else if let Ok(Some((image_data, hash))) = manager.get_current_image() {
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;

@@ -42,16 +42,14 @@ pub(crate) async fn send_item_to_devices(
 async fn send_item(state: &State<'_, AppState>, id: String) -> Result<String, String> {
     let _paste_guard = state.paste_gate.lock().await;
     let socket = clipsync_feed::socket_path().ok_or("clipsync is not running")?;
-    let item = state
-        .clipboard_manager
-        .lock()
-        .get_item(&id)
-        .cloned()
-        .ok_or("that item is no longer in the history")?;
-    let pending = match &item.content {
-        ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
-        ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
-        ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
+    let (item, pending) = {
+        let manager = state.clipboard_manager.lock();
+        let item = manager
+            .get_item(&id)
+            .cloned()
+            .ok_or("that item is no longer in the history")?;
+        let pending = pending_paste(&manager, &item)?;
+        (item, pending)
     };
     let manager = state.clipboard_manager.clone();
     // The item stays where it is in the list: the popup stays open, and moving it to the top
@@ -66,6 +64,15 @@ async fn send_item(state: &State<'_, AppState>, id: String) -> Result<String, St
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// What writing `item` to the clipboard will put there, for clipsync.
+fn pending_paste(manager: &ClipboardManager, item: &ClipboardItem) -> Result<PendingPaste, String> {
+    Ok(match &item.content {
+        ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
+        ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
+        ClipboardContent::Image { .. } => PendingPaste::Image(manager.image_png(item)?),
+    })
 }
 
 /// The whole clipboard history, pinned items included, newest first.
@@ -254,11 +261,7 @@ pub(crate) async fn paste_item(
     match item {
         Some(item) => {
             // 1. Write cleanly to in-memory clipboard
-            let pending = match &item.content {
-                ClipboardContent::Text(text) => PendingPaste::Text(text.clone()),
-                ClipboardContent::RichText { plain, .. } => PendingPaste::Text(plain.clone()),
-                ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
-            };
+            let pending = pending_paste(&state.clipboard_manager.lock(), &item)?;
             // clipsync is told first, so that this paste is not sent to other devices.
             clipsync_notify::paste(pending, || {
                 let mut manager = state.clipboard_manager.lock();

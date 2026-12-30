@@ -231,15 +231,12 @@ impl Board for SystemBoard {
                 text,
                 html: Some(html),
             } => clipboard.set_html(html.as_str(), Some(text.as_str())),
+            // Of any size (Win11Clip B23).
             Snapshot::Image {
                 width,
                 height,
                 rgba,
-            } => clipboard.set_image(arboard::ImageData {
-                width: *width,
-                height: *height,
-                bytes: rgba.as_slice().into(),
-            }),
+            } => return crate::clipboard_image::set_rgba(*width as u32, *height as u32, rgba),
             Snapshot::Files(files) => clipboard.set().file_list(files),
         }
         .map_err(|e| e.to_string())

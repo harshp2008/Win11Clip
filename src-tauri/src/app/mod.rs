@@ -3,6 +3,7 @@
 //! the library instead (`src/lib.rs`).
 
 pub(crate) mod commands;
+pub(crate) mod image_protocol;
 pub(crate) mod paste;
 pub(crate) mod picks;
 pub(crate) mod reveal;

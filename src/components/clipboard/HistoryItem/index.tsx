@@ -98,10 +98,13 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
   )
   const isText = item.content.type === 'Text' || item.content.type === 'RichText'
   const isImage = item.content.type === 'Image'
-  const imageSize =
-    item.content.type === 'Image'
-      ? `${item.content.data.width} × ${item.content.data.height}`
-      : undefined
+  let imageSize: string | undefined
+  if (item.content.type === 'Image') {
+    const { width, height, shrunk_from } = item.content.data
+    imageSize = `${width} × ${height}`
+    // Too large to keep as it was (Win11Clip B59): a paste gives the smaller copy.
+    if (shrunk_from) imageSize += ` (copied as ${shrunk_from[0]} × ${shrunk_from[1]})`
+  }
 
   // Use compact mode only if enabled by flag
   const effectiveCompact = enableUiPolish ? isCompact : false
