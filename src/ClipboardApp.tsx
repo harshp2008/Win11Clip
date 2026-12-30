@@ -117,6 +117,20 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
     )
     return outcome
   }, [])
+  // A paste that failed says so (the popup is still open then: nothing was put on the
+  // clipboard). Without this a picture too large for the clipboard did nothing (Win11Clip B23).
+  const paste = useCallback(
+    async (id: string, shiftHeld?: boolean) => {
+      const error = await pasteItem(id, shiftHeld)
+      if (!error) return
+      clearTimeout(sendNoticeTimer.current)
+      setSendNotice({ state: 'failed', text: `Not pasted: ${error.slice(0, 120)}` })
+      sendNoticeTimer.current = setTimeout(() => setSendNotice(null), PASTE_ERROR_NOTICE_MS)
+      // For the GUI tests (only printed with W11C_SHOW_DEBUG=1).
+      invoke('debug_log', { message: `paste notice: ${error}` }).catch(() => {})
+    },
+    [pasteItem]
+  )
   useEffect(() => {
     const unlisten = listen('window-shown', () => setSendNotice(null))
     return () => {
@@ -307,7 +321,7 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
             clearHistory={clearHistory}
             deleteItem={deleteItem}
             togglePin={togglePin}
-            onPaste={pasteItem}
+            onPaste={paste}
             settings={settings}
             tabBarRef={tabBarRef}
             clipsync={clipsync.view}
@@ -419,3 +433,5 @@ export default ClipboardApp
 
 /** How long the result of a send stays in the bottom notice. */
 const SEND_NOTICE_MS = 3000
+/** How long a paste error stays there: it has more to read. */
+const PASTE_ERROR_NOTICE_MS = 6000
