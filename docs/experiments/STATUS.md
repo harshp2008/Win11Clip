@@ -1,17 +1,22 @@
 # Status
 
-Updated 2026-12-25.
+Updated 2026-12-30.
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
 [2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
 [2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md) and
 [2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
-[2026-12-24-ux-round2.md](2026-12-24-ux-round2.md).
+[2026-12-24-ux-round2.md](2026-12-24-ux-round2.md) and
+[2026-12-30-incoming-tile.md](2026-12-30-incoming-tile.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
 ## DONE
+
+- [x] 2026-12-30, branch `feat/incoming-signal` (from `fix/ux-round2`, not installed): the
+      loading tile follows clipsync's `incoming` entries; `--slow` live check with a 5.9 MB
+      image (tile within 1 s, replaced by the image)
 
 - [x] Mapped the paste path (app only; the extension is not on it)
 - [x] Reproduced and fixed Shift+Click / Shift+Enter paste into terminals (`0e678a4`)
@@ -55,8 +60,9 @@ other things.
 - [ ] Pick a Send flow (A, B, both or neither) from [../design/send-flow-2026-12.md](../design/send-flow-2026-12.md)
 - [ ] A rare single old frame on a show under heavy load (1 in 18 at load 7 to 12): find which
       reveal lets it through (ux-round2 record, To do); real-session `picks` scenario
-- [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
-      2026-12-24 record), so placeholders show for devices that confirm delivery
+- [ ] Review and merge clipsync-lab `feat/incoming-signal` (the `incoming` feed) and this repo's
+      `feat/incoming-signal` (the reader, `--slow` check; record
+      [2026-12-30-incoming-tile.md](2026-12-30-incoming-tile.md)). Both done 2026-12-30, draft PRs
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
 - [ ] Delete the test entries from your clipboard history
 - [ ] If a paste still fails: note the target app, text or image, and run

@@ -229,7 +229,7 @@ The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS
 
 - runs `clipsync ignore-next` before each paste from history, so the paste is not sent out as a new copy (Settings: "Tell clipsync not to sync pastes");
 - reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
-  - **an image arriving** from another device holds its place at the top of the list and turns into "Image did not arrive" after a timeout;
+  - **an image arriving** from another device holds its place at the top of the list from the moment it is sent (with a clipsync that has the `incoming` feed), is replaced by the image when it lands, and turns into "Image did not arrive" if clipsync gives it up;
   - **"from Pixel"** with the device's colour under items that came from another device;
   - **Send to devices** sends an item to your devices again: <kbd>Ctrl</kbd>+click it, or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu.
 
