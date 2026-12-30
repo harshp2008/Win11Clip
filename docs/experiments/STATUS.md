@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-25.
+Updated 2026-12-30.
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
@@ -8,7 +8,8 @@ Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosi
 [2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md) and
 [2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
 [2026-12-24-ux-round2.md](2026-12-24-ux-round2.md) and
-[2026-12-25-layout-research.md](2026-12-25-layout-research.md).
+[2026-12-25-layout-research.md](2026-12-25-layout-research.md) and
+[2026-12-30-round3.md](2026-12-30-round3.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -47,19 +48,28 @@ other things.
       Win+V panel is 360 × 400 (max 360 × 418); layout spec for round 3: a 360 × 400 popup, image
       rows without the generic icon, a full-width thumbnail frame, the pixel size in the footer
       ([../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md))
+- [x] 2026-12-30, branch `fix/round3` (on `fix/ux-round2`, includes `docs/layout-research`, not
+      installed): emoji, symbol and kaomoji pastes no longer reach clipsync or stay on the
+      clipboard (B44), Send to devices no longer swallows the next copy (B45); fast emoji clicks
+      keep focus with the target during a burst (B46) and a late popup report no longer loses a
+      pick (B48); a thin overlay scrollbar that grows on hover (B49, B50); the layout spec built:
+      popup 360 × 400, image rows without the icon, a full-width frame, the size in the footer
+      (B42), thumbnails (B43); the window list is read when a title holds an apostrophe (B51).
+      Record: [2026-12-30-round3.md](2026-12-30-round3.md)
 
 ## TO-DO
 
-- [ ] Round 3 builds the layout spec ([../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md)):
-      step 0 (does GNOME's 1.25 text scaling reach the popup?), the thumbnail backend (B43), then
-      the 360 × 400 popup and the image rows (B42)
+- [ ] Install the round 3 build (`fix/round3`, sha256 in the round 3 record and the PR,
+      `scripts/install-test-build.sh`) and try: an emoji pick with clipsync on (nothing reaches
+      the phone, the clipboard is as before), fast emoji clicks, the scrollbar (thin, thicker on
+      hover, drag it), image rows, the popup's size; keep-open picks while a window with an
+      apostrophe in its title is open (B51)
+- [ ] B47: a show while the app is still starting saves no target window (first pick closes the
+      popup); B52: the emoji tab's first show after start painted 31 ms after the 300 ms fallback
 - [ ] **Harsh's Win11Clip was not running at 03:07 on 25 Dec** (last seen 23:35, cause not
       found; the ux-round2 record says what was checked). Start it (`win11clip &`) or install
       the build below, whose third step starts it.
-- [ ] Install the ux-round2 build (`fix/ux-round2`, sha256 `9d1ceb74…`, in the record and the PR,
-      `scripts/install-test-build.sh`, [docs/install-test-build.md](../install-test-build.md))
-      and try: fast emoji clicks, Super+V after the emoji tab (no flash), long rows, the "…"
-      menu on the bottom row, the scrollbar on hover and drag, in dark and light
+- [ ] (Superseded by the round 3 build, which includes it) the ux-round2 build
 - [ ] Pick a Send flow (A, B, both or neither) from [../design/send-flow-2026-12.md](../design/send-flow-2026-12.md)
 - [ ] A rare single old frame on a show under heavy load (1 in 18 at load 7 to 12): find which
       reveal lets it through (ux-round2 record, To do); real-session `picks` scenario
@@ -101,5 +111,14 @@ other things.
 | B39 | fixed in `cba8d24`, not installed | Dark theme: the styled scrollbar's thumb was the light theme's black one, invisible at rest (WebKit does not restyle a scrollbar on an ancestor's class change) |
 | B41 | fixed in `e8c68da`, not installed | The first Super+V or Super+. after a background start (login) still showed the old tab for 2 to 3 frames: the start maps the popup for a moment, and that map's 300 ms fallback made the hidden content visible. Found by the real-session test; `first_show_after_start` 0/4 before, 27/30 after (a rare single old frame under load is open; see the record) |
 | B40 | fixed in `bbc2d13`, not installed | The row menu could run past the panel's bottom edge: flip only moved it to end at its anchor and was measured once, before "Send to devices" could appear |
-| B42 | open, spec in [../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md) | An image row's `w×h` badge is placed on the content column, not on the picture, so it floats in empty space when the picture is narrower than the row; the row also shows a generic image icon |
-| B43 | open, spec in [../design/layout-spec-2026-12.md](../design/layout-spec-2026-12.md) | Every image row decodes the full-size PNG data URL; there is no thumbnail (linked to B23) |
+| B42 | fixed in `7fea5d7`, not installed | An image row's `w×h` badge is placed on the content column, not on the picture, so it floats in empty space when the picture is narrower than the row; the row also shows a generic image icon. Now no icon, the size in the footer |
+| B43 | fixed in `8a86554`, not installed | Every image row decodes the full-size PNG data URL; there is no thumbnail (linked to B23). Now a 548 × 192 thumbnail, old items backfilled |
+| B44 | fixed in `3c3ea05`, `89835a9`, not installed | Emoji, symbol and kaomoji pastes reached clipsync (the `ignore-next` CLI took 62–78 ms to start inside a 150 ms budget, so it armed after the write) and the pick stayed on the clipboard. Now `ignore-next` over the control socket before the write, and the clipboard is put back |
+| B45 | fixed in `3c3ea05`, not installed | Send to devices armed `ignore-next` and left it armed: the next copy within 3 s was not synced |
+| B46 | fixed in `23dbb07`, not installed | Fast emoji clicks lagged and showed only at the end: each pick did a full focus round trip (~190 ms), faster clicks interrupted it and the quiet merge put everything at the end |
+| B47 | open | A show while the app is still starting saves no target window: the first pick is an ordinary paste and the popup closes (GUI tests that click right after the start) |
+| B48 | fixed in `23dbb07`, not installed | The popup's "keys reached me" report came after the 80 ms wait and the pick was lost |
+| B49 | fixed in `67531ce`, not installed | The scrollbar was a fixed 6 px classic bar; now a thin overlay bar that grows on hover, never over the rows |
+| B50 | fixed in `67531ce`, not installed | A press within 5 px of the popup's edge starts tao's resize and takes the pointer; the scrollbar sat there, so a drag on it did nothing |
+| B51 | fixed in `797e2c4`, not installed | A window title with an apostrophe (a Steam game on Harsh's desktop) made gdbus print the window list in double quotes with `\"`; it was not read, so keep-open pastes found no target or popup |
+| B52 | open | The emoji tab's first show after start was revealed by the 300 ms fallback (painted at 332 ms) on the real session, 1 of 16 shows |

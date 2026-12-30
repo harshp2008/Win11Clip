@@ -49,13 +49,18 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
   popup), `paste.rs` (the ordinary paste), `show_gate.rs` (show only after the right tab is
   applied), `reveal.rs` (the popup stays transparent after a show until the page has painted
   a frame, so the old tab never shows), `picks.rs` (the queue of picker pastes),
-  `watchers.rs` (clipboard watcher and clipsync feed threads).
+  `watchers.rs` (clipboard watcher, clipsync feed and thumbnail backfill threads).
+- **`thumbnail.rs`**: the small PNG (at most 548 × 192) the list draws for an image item, and
+  whether a picture has transparent pixels.
+- **`pick_restore.rs`**: after a picker paste, puts back what the clipboard held before.
 - **`focus_manager/`**: which window a paste goes to. `x11.rs` for X11, `wayland.rs` for GNOME
-  Wayland through the window-calls extension.
+  Wayland through the window-calls extension (its `List` reply is a GLib string, in double
+  quotes when a title holds an apostrophe: `gvariant_string`, B51).
 - **`input_simulator.rs`**: the Ctrl+V keystroke (uinput, XTest on X11).
-- **`keep_open.rs`**: picker pastes that leave the popup open: a queue of picks merged into
-  batches, one attempt at a time, retried when the focus is taken; the `Desk` trait keeps it
-  testable without a desktop.
+- **`keep_open.rs`**: picker pastes that leave the popup open: a queue of picks, one attempt
+  at a time, focus kept with the target while more picks wait, merged when they come faster
+  than a paste, retried when the focus is taken; the `Desk` trait keeps it testable without a
+  desktop.
 - **`shortcut_manager/`**: Super+V, Super+. and the rest on every desktop. `mod.rs` maps the
   files: one per desktop family, plus `conflicts.rs` and `instructions.rs`.
 - **`clipsync_notify.rs`, `clipsync_feed.rs`**: the optional link to clipsync.
@@ -92,8 +97,8 @@ From history (`paste_item` in `app/commands.rs`):
 From a picker (`paste_text`, called with `hideWindow: false`): on Wayland with "Keep the picker
 open" on, the pick goes into `app::picks::PICKS` and returns at once. One worker thread drains the
 queue (`keep_open::drain`): picks that arrived together are merged into one text, put on the
-clipboard, and pasted by moving focus to the target, sending the keys and moving focus back,
-with `KEEP_OPEN_PASTE_IN_PROGRESS` held for the whole run so the focus-loss handler does not hide
+clipboard, and pasted by moving focus to the target and sending the keys; the focus stays there
+while more picks wait and goes back to the popup when the queue is empty, with `KEEP_OPEN_PASTE_IN_PROGRESS` held for the whole run so the focus-loss handler does not hide
 the popup. An attempt the user's next click interrupted is retried; after 6 attempts the text
 stays on the clipboard and the page shows a notice (`picker-paste-failed`). Only when the
 sequence is impossible (no target saved) is the ordinary paste used. Otherwise the same
@@ -149,7 +154,8 @@ User-facing details: [clipsync.md](clipsync.md).
 
 ## Where the UI bugs of 24 Dec were
 
-Fixed on `fix/ux-round2` ([experiments/2026-12-24-ux-round2.md](experiments/2026-12-24-ux-round2.md)):
+Fixed on `fix/ux-round2` ([experiments/2026-12-24-ux-round2.md](experiments/2026-12-24-ux-round2.md))
+and `fix/round3` ([experiments/2026-12-30-round3.md](experiments/2026-12-30-round3.md)):
 
 | Bug | Code |
 |---|---|
@@ -157,7 +163,11 @@ Fixed on `fix/ux-round2` ([experiments/2026-12-24-ux-round2.md](experiments/2026
 | Row text ran into the button column (B37) | the controls column in `clipboard/HistoryItem/index.tsx`, `_HistoryItemContent.tsx` |
 | The wrong tab flashed on Super+V (B36) | `app/reveal.rs`, the `popup_painted` effect in `ClipboardApp.tsx` |
 | The "…" menu was clipped (B40) | `clipboard/HistoryItem/menuPlacement.ts`, `_ItemMenu.tsx` |
-| The scrollbar overlapped rows (B38, B39) | `scrollbar-win11` in `src/index.css`, the scrolling body in `ClipboardApp.tsx`, paddings in `ClipboardTab.tsx` and `Header.tsx` |
+| The scrollbar overlapped rows (B38, B39) | the scrolling body in `ClipboardApp.tsx`, paddings in `ClipboardTab.tsx` and `Header.tsx` (the styled bar is gone since B49) |
+| Picker pastes reached clipsync (B44, B45) | `clipsync_notify.rs` (control socket), `pick_restore.rs`, `paste_text` in `app/commands.rs` |
+| Fast emoji clicks lagged (B46, B48) | `keep_open.rs` (`drain`, `paste_keys`, `next_or_late`) |
+| The scrollbar (B49, B50) | `components/OverlayScrollbar.tsx`, `overlayScrollbarGeometry.ts`, `scrollbar-overlay` in `src/index.css` |
+| Image rows, popup size (B42, B43) | `thumbnail.rs`, `clipboard/HistoryItem/thumbGeometry.ts`, `_HistoryItemContent.tsx`, `tauri.conf.json` |
 | The Send flow (proposals only) | [design/send-flow-2026-12.md](design/send-flow-2026-12.md); today: `_ItemMenu.tsx` and `HistoryItem/index.tsx` (Ctrl+click), `hooks/useHistoryKeyboardNavigation.ts` (Ctrl+Enter), `send_item_to_devices` in `app/commands.rs` |
 
 ## Tests

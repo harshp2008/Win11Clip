@@ -12,7 +12,17 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 
 - **Item buttons moved into a "…" menu.** Hovering an item shows a small "…" in its corner (Windows 11 style) instead of a row of buttons. "…" or a right-click (or Shift+F10) opens Pin, Send to devices and Delete. The "…" keeps a small column of its own on every item, so the text always ends before it.
 
+- **The popup is 360 × 400**, the size of Windows 11's Win+V panel (it was 360 × 480).
+- **Image items show the picture across the whole item**, without the generic image icon, with its size ("555 × 669") next to the time. Small and pixel-art pictures are scaled up sharply; pictures that do not fill the frame get a blurred copy behind them. The list draws small thumbnails, made once when an image is copied (old images get one the first time the new version starts), instead of the full picture.
+- **The scrollbar is a thin overlay** that grows when the pointer is on it, as in Windows 11, and never covers the items.
+
 ## What was fixed
+
+- Emojis, symbols and kaomoji you placed with the pickers were sent to your other devices by clipsync and stayed on your clipboard (Win11Clip B44). They are no longer synced, and the clipboard holds what it held before.
+- After Send to devices, your next copy within 3 seconds was not synced (B45).
+- Clicking emojis quickly made them appear late, all at the end (B46), and could lose one (B48). Each now lands as you click it, also at five clicks a second.
+- Dragging the scrollbar did nothing: a press that close to the popup's edge started resizing it (B50).
+- Picks from a kept-open picker closed it while a window whose title has an apostrophe was open, such as a game (B51).
 
 - Clicking emojis quickly closed the picker after a few (Win11Clip B34). Fast picks are now queued and pasted in order, several at once when they come faster than the paste, and the picker never closes on its own while "Keep the picker open" is on; if a paste cannot reach the other window, the text stays on the clipboard and the picker says so.
 - Super+V showed the previously used tab for a moment before the asked-for one (GitHub issue 5, Win11Clip B36). The popup now stays invisible until it has drawn the right tab, also on the first Super+V after logging in (B41).
