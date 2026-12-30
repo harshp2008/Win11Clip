@@ -70,10 +70,13 @@ pub(crate) fn queue(app: &AppHandle, text: String, shift: bool) {
         std::thread::spawn(move || {
             // History pastes and Send to devices wait while picks are being pasted.
             let state = app.state::<AppState>();
+            keep_open::trace("worker started");
             let _paste_guard = state.paste_gate.blocking_lock();
+            keep_open::trace("paste gate taken");
             // The popup ignores a Ctrl+V that reaches it while this is set (keep_open.rs).
             let _ = app.emit("picker-paste-busy", true);
             before_picks();
+            keep_open::trace("clipboard read for the restore");
             keep_open::drain(
                 &mut AppDesk { app: app.clone() },
                 &PICKS,

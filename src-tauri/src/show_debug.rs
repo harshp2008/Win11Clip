@@ -68,7 +68,8 @@ pub fn log(event: &str, detail: &str) {
 
 /// CLOCK_MONOTONIC in milliseconds: the clock GNOME Shell's own timestamps use, so the lines
 /// can be lined up with the shell's (the GUI harness does).
-fn monotonic_ms() -> f64 {
+/// CLOCK_MONOTONIC in milliseconds, the clock GNOME Shell uses (`GLib.get_monotonic_time`).
+pub fn monotonic_ms() -> f64 {
     #[cfg(unix)]
     {
         let mut ts = libc::timespec {

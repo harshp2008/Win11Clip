@@ -536,6 +536,99 @@ def emoji_rapid_30ms(f: Flow):
     rapid_clicks(f, [30] * 50)
 
 
+def percentile(values, q):
+    """The q-th percentile (0..100) by linear interpolation; None for no values."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    k = (len(ordered) - 1) * q / 100
+    lo, hi = int(k), min(int(k) + 1, len(ordered) - 1)
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * (k - lo)
+
+
+def click_latencies(clicks_ms, timeline, picks):
+    """For each click, ms from the click to the first time the target held every pick up to it
+    (None if never). `picks` are the expected texts in click order."""
+    out, want = [], ""
+    for click, pick in zip(clicks_ms, picks):
+        want += pick
+        seen = next((t for t, text in timeline if text.startswith(want)), None)
+        out.append(None if seen is None else round(seen - click, 1))
+    return out
+
+
+def rate_clicks(f: Flow, gap_ms, n=10):
+    """`n` clicks `gap_ms` apart on the first row (timed inside the shell): every pick must
+    arrive, once and in order; records the latency from each click to its text in the target."""
+    f.classless()
+    f.start(settings=HARSH_SETTINGS, env={"W11C_SHOW_DEBUG": "1"})
+    # A show while the app is still starting saves no target window (Win11Clip B47, open).
+    wait_for(lambda: "Background enforcer finished" in f.s.app_log(), 15, "the background start")
+    f.open("emoji")
+    time.sleep(0.5)
+    points, picks = [], []
+    for i in range(n):
+        col = i % len(FIRST_ROW_EMOJI)
+        x, y = f.at(EMOJI_FIRST[0] + EMOJI_PITCH * col, EMOJI_FIRST[1])
+        points.append([x, y, gap_ms])
+        picks.append(FIRST_ROW_EMOJI[col])
+    want = "".join(picks)
+    f.s.eval(
+        f"const pts = {json.dumps(points)}; T.rapidDone = false; T.clickTimes = []; let i = 0;"
+        "const click = () => {"
+        "  const [x, y, gap] = pts[i];"
+        "  T.pointer.notify_absolute_motion(T.now(), x, y);"
+        "  T.clickTimes.push(T.now() / 1000);"
+        "  T.pointer.notify_button(T.now(), 1, 1);"
+        "  T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, 8, () => {"
+        "    T.pointer.notify_button(T.now(), 1, 0); return T.GLib.SOURCE_REMOVE; });"
+        "  i++;"
+        "  if (i < pts.length) T.GLib.timeout_add(T.GLib.PRIORITY_DEFAULT, gap, () => { click(); return T.GLib.SOURCE_REMOVE; });"
+        "  else T.rapidDone = true;"
+        "};"
+        "click();"
+    )
+    closed = False
+    deadline = time.monotonic() + 15 + 0.4 * n
+    while time.monotonic() < deadline:
+        if not f.visible():
+            closed = True
+        if f.s.eval("return T.rapidDone") and f.t.text() == want:
+            break
+        time.sleep(0.05)
+    got = f.t.wait_text(lambda x: x == want, 3) or f.t.text()
+    time.sleep(0.3)
+    clicks = json.loads(f.s.eval("return JSON.stringify(T.clickTimes)"))
+    lat = click_latencies(clicks, f.t.timeline(), picks)
+    arrived = [v for v in lat if v is not None]
+    steps = len(f.t.timeline())
+    stats = {"gap_ms": gap_ms, "clicks": n, "chars": len(got), "text_changes": steps,
+             "p50": percentile(arrived, 50), "p95": percentile(arrived, 95),
+             "max": max(arrived) if arrived else None, "latencies": lat,
+             "clicks_ms": clicks, "timeline": f.t.timeline()}
+    (OUT / f"latency-{f.check.name}-{RUN[0]}.json").write_text(json.dumps(stats, ensure_ascii=False))
+    f.check(f"all {n} picks arrive once, in order", got == want,
+            f"got {len(got)} of {len(want)} chars: {got!r}")
+    f.check("popup stayed open", not closed and f.visible())
+    f.check(f"latency click to text: p50 {stats['p50']} ms, p95 {stats['p95']} ms, "
+            f"max {stats['max']} ms, {steps} text changes", True)
+
+
+def emoji_rate_50(f: Flow):
+    """10 clicks 50 ms apart: all arrive in order; latency per click recorded."""
+    rate_clicks(f, 50)
+
+
+def emoji_rate_100(f: Flow):
+    """10 clicks 100 ms apart: all arrive in order; latency per click recorded."""
+    rate_clicks(f, 100)
+
+
+def emoji_rate_200(f: Flow):
+    """10 clicks 200 ms apart: all arrive in order; latency per click recorded."""
+    rate_clicks(f, 200)
+
+
 FIRST_FRAMES = 8
 # Below the tab bar (offsets in the popup's own image): what tells the tabs apart in a frame
 # (the tab bar itself carries a keyboard focus ring that comes and goes).
@@ -723,7 +816,8 @@ SCENARIOS = {fn.__name__: fn for fn in [
     text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
-    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms, tab_first_frame,
+    emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,
+    emoji_rate_50, emoji_rate_100, emoji_rate_200, tab_first_frame,
     tab_first_frame_direct,
     first_show_after_start,
     ctrl_click_sends, ctrl_enter_sends_selected, ctrl_click_without_clipsync_pastes,
@@ -747,6 +841,7 @@ def main():
             with Session() as s:
                 SCENARIOS[name](Flow(s, check))
                 (OUT / f"{name}.app.log").write_text(s.app_log())
+                (OUT / f"{name}-{run}.app.log").write_text(s.app_log())
         except Exception as error:  # a broken scenario is a failure, not a crash of the run
             check("scenario ran to the end", False, f"{error!r}")
             traceback.print_exc()

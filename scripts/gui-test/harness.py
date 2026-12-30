@@ -338,6 +338,7 @@ class Target:
         self.session, self.title = session, title
         self.file = OUT / f"{title}.txt"
         self.file.write_text("")
+        Path(str(self.file) + ".timeline").write_text("")
         env = {"GDK_BACKEND": "x11"} if kind.endswith("-x11") else {"GDK_BACKEND": "wayland"}
         self.proc = session.spawn(
             title, [sys.executable, str(HERE / "target.py"), kind.removesuffix("-x11"), title, str(self.file)], **env
@@ -352,6 +353,13 @@ class Target:
 
     def text(self):
         return self.file.read_text()
+
+    def timeline(self):
+        """Every change of the text so far: [(CLOCK_MONOTONIC ms, text)]."""
+        path = Path(str(self.file) + ".timeline")
+        if not path.exists():
+            return []
+        return [tuple(json.loads(line)) for line in path.read_text().splitlines() if line.strip()]
 
     def wait_text(self, check, timeout=4):
         try:

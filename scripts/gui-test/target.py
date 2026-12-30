@@ -1,8 +1,12 @@
 """A window to paste into: gtk4 or gtk3 text view, or a terminal (vte). Writes its content out."""
 
+import json
 import sys
+import time
 
 kind, title, out = sys.argv[1:4]
+# Every change of the text, with CLOCK_MONOTONIC in ms (the shell's clock): one JSON line each.
+timeline = open(out + ".timeline", "a", buffering=1)
 
 import gi
 
@@ -60,8 +64,10 @@ if kind != "vte":
     buffer = view.get_buffer()
 
     def changed(*_):
+        text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
         with open(out, "w") as f:
-            f.write(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False))
+            f.write(text)
+        timeline.write(json.dumps([time.clock_gettime(time.CLOCK_MONOTONIC) * 1000, text]) + "\n")
 
     buffer.connect("changed", changed)
 

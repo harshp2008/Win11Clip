@@ -301,6 +301,7 @@ pub(crate) fn paste_text(
     hide_window: Option<bool>,
     shift_held: Option<bool>,
 ) -> Result<(), String> {
+    keep_open::trace("pick received");
     let shift = shift_held.unwrap_or(false);
     let keep_open = hide_window == Some(false)
         && is_wayland()
@@ -313,6 +314,7 @@ pub(crate) fn paste_text(
         state.emoji_manager.lock().record_usage(&text);
     }
 
+    keep_open::trace("pick checked");
     if keep_open {
         app::picks::queue(&app, text, shift);
         return Ok(());
@@ -340,6 +342,7 @@ pub(crate) fn paste_text(
 /// them). The worker sends them again (keep_open.rs).
 #[tauri::command]
 pub(crate) fn picker_keys_reached_popup() {
+    keep_open::trace("popup reports it got the keys");
     keep_open::KEYS_REACHED_POPUP.store(true, Ordering::SeqCst);
 }
 
