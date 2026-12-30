@@ -401,9 +401,10 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
           data-testid="panel-notice"
           className={clsx(
             'absolute left-3 right-3 bottom-3 z-50 rounded-win11 px-3 py-2 text-xs shadow-lg',
+            // A border and a lighter surface than the rows, so it reads as over the list.
             isDark
-              ? 'bg-win11-bg-card text-win11-text-primary'
-              : 'bg-white text-win11Light-text-primary',
+              ? 'bg-[#383838] border border-white/15 text-win11-text-primary'
+              : 'bg-white border border-black/15 text-win11Light-text-primary',
             notice.failed && 'text-win11-error'
           )}
         >

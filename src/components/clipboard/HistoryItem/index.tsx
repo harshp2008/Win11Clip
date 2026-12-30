@@ -244,9 +244,16 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       style={{
         animationDelay: `${index * 30}ms`,
         ...getCardBackgroundStyle(isDark, secondaryOpacity),
-        // The send cue: an outline drawn inside the border, so nothing moves or grows. Inline,
+        // The send cue: an outline drawn inside the border and a light accent tint over the
+        // card, so nothing moves or grows, and it cannot pass for the selection ring. Inline,
         // because `focus:outline-none` would hide a class on the selected (focused) row.
-        ...(sendCue ? { outline: `2px solid ${SEND_ACCENT}`, outlineOffset: '-2px' } : null),
+        ...(sendCue
+          ? {
+              outline: `2px solid ${SEND_ACCENT}`,
+              outlineOffset: '-2px',
+              backgroundImage: `linear-gradient(${SEND_TINT[isDark ? 'dark' : 'light']}, ${SEND_TINT[isDark ? 'dark' : 'light']})`,
+            }
+          : null),
       }}
     >
       {/* Content type indicator */}
@@ -357,6 +364,8 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
 
 /** The send cue's colour: the app's accent (`win11-bg-accent`). */
 const SEND_ACCENT = '#0078d4'
+/** The accent over the card while the cue shows. */
+const SEND_TINT = { dark: 'rgba(0, 120, 212, 0.22)', light: 'rgba(0, 120, 212, 0.10)' }
 
 /** The "…" button's icon: the send's progress or result, the send cue, or "…". */
 function SendIcon({ send, cue, isDark }: { send: SendState; cue: boolean; isDark: boolean }) {

@@ -3,6 +3,7 @@
     scripts/gui-test/run.sh [--binary PATH] [--keep] layout.py [SCENARIO ...]
     scripts/gui-test/run.sh --keep layout.py shots LABEL
     scripts/gui-test/run.sh --keep layout.py image-shots LABEL
+    scripts/gui-test/run.sh --keep layout.py send-shots LABEL
 
 Each scenario runs once per theme (dark, light) with a long history like Harsh's (long lines,
 names without spaces, more rows than fit). `shots LABEL` only takes the pictures:
@@ -420,13 +421,127 @@ def image_shots(label):
     print("written to", OUT)
 
 
-SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter, image_rows]}
+# -- Send flow B (2026-12-30): the cue and the send's feedback move no row ---------------------
+
+KEY_CTRL = 29
+CUE_LINE = re.compile(r"send cue: row=(-?\d+)(?: left=(\d+) top=(\d+) right=(\d+) bottom=(\d+))?")
+NOTICE_LINE = re.compile(r"send notice: (\w+) (.*?)(?: \(mono=[^)]*\))?$", re.M)
+# The bottom notice: absolute, 12 px from the bottom, one or two lines.
+NOTICE_ZONE = 60
+# A point on the second row of LONG_HISTORY (the first, three lines long, ends at 220).
+ROW_Y = 260
+
+
+def cue_rect(f: Flow):
+    """The last cue line: (row, (left, top, right, bottom) or None)."""
+    lines = CUE_LINE.findall(f.s.app_log())
+    if not lines:
+        return None, None
+    row, *box = lines[-1]
+    return int(row), (tuple(int(v) for v in box) if box[0] else None)
+
+
+def inside(box, rect, slack=2):
+    """Whether `box` (a changed area) lies within `rect` widened by `slack` px."""
+    l, t, r, b = rect
+    return box[0] >= l - slack and box[1] >= t - slack and box[2] <= r + slack and box[3] <= b + slack
+
+
+def hold_ctrl(f: Flow, down=True):
+    f.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_CTRL}, {1 if down else 0})")
+
+
+def send_cue_layout(f: Flow, theme, label=None):
+    """Hover a row, hold Ctrl: only that row changes (the outline and the send icon), nothing
+    moves. Ctrl+click: the row's icon and the bottom notice change, no row grows or moves, and
+    the item stays where it was. Released: as before. `label` also keeps the pictures for the
+    docs (cue and sent)."""
+    start(f, theme)
+    w, h = f.s.popup()["w"], f.s.popup()["h"]
+    name = f"{f.check.name}-{theme}-{RUN[0]}"
+    # Select the second row first (Down), so the click that sends does not also move the
+    # selection ring: then any change is the send's own.
+    f.s.key(KEY_DOWN)
+    time.sleep(0.3)
+    f.s.move(*f.at(150, ROW_Y))
+    time.sleep(0.5)
+    hovered = popup_image(f, f"{name}-hovered")
+    f.check(f"{theme}: the picture is the popup's own size", hovered.size == (w, h), (hovered.size, w, h))
+
+    hold_ctrl(f)
+    wait_for(lambda: (cue_rect(f)[0] is not None and cue_rect(f)[0] >= 0), 3, "the send cue")
+    time.sleep(0.3)
+    row, rect = cue_rect(f)
+    cue = popup_image(f, f"{name}-cue")
+    f.check(f"{theme}: the cue is on the hovered row", rect is not None and rect[1] <= ROW_Y <= rect[3],
+            (row, rect))
+    if rect is None:
+        hold_ctrl(f, False)
+        return
+    box = changed_box(hovered, cue)
+    f.check(f"{theme}: holding Ctrl changes only the cued row", box is not None and inside(box, rect),
+            f"changed {box}, row {rect}")
+    f.check(f"{theme}: the cue is drawn along the whole row (its outline)",
+            box is not None and box[2] - box[0] >= (rect[2] - rect[0]) - 6, f"changed {box}, row {rect}")
+
+    before_ids = [i["id"] for i in f.saved_history()]
+    f.s.click(*f.at(150, ROW_Y))
+    wait_for(lambda: NOTICE_LINE.findall(f.s.app_log()), 3, "the send notice")
+    # The window picture can lag the page by a frame or two: wait for the notice to be drawn.
+    bottom = (0, h - NOTICE_ZONE, w, h)
+    sent = cue
+    for _ in range(12):
+        time.sleep(0.1)
+        sent = popup_image(f, f"{name}-sent")
+        if changed_box(cue.crop(bottom), sent.crop(bottom)) is not None:
+            break
+    list_area = (0, 0, w, h - NOTICE_ZONE)
+    box = changed_box(cue.crop(list_area), sent.crop(list_area))
+    f.check(f"{theme}: after the send only the row's icon changes above the notice (no status line)",
+            box is None or inside(box, rect), f"changed {box}, row {rect}")
+    notice = changed_box(cue.crop(bottom), sent.crop(bottom))
+    f.check(f"{theme}: the bottom notice shows", notice is not None, notice)
+    after_ids = [i["id"] for i in f.saved_history()]
+    f.check(f"{theme}: the sent item stays where it was in the list", after_ids == before_ids,
+            (before_ids[:4], after_ids[:4]))
+
+    time.sleep(3.5)  # the notice (3 s) and the icon (1.5 s) are gone
+    settled = popup_image(f, f"{name}-settled")
+    box = changed_box(cue, settled)
+    f.check(f"{theme}: once the notice is gone the popup is as it was with the cue",
+            box is None or inside(box, rect), f"changed {box}")
+    hold_ctrl(f, False)
+    time.sleep(0.4)
+    released = popup_image(f, f"{name}-released")
+    box = changed_box(hovered, released)
+    f.check(f"{theme}: releasing Ctrl gives the plain hovered row back", box is None or inside(box, rect),
+            f"changed {box}")
+    if label:
+        for what, image in (("cue", cue), ("sent", sent), ("hovered", hovered)):
+            image.save(OUT / f"send-{what}-{theme}-{label}.png")
+
+
+def send_shots(label):
+    """The pictures for docs/img/send-ctrl/, both themes (with the checks of send_cue_layout)."""
+    for theme in THEMES:
+        RUN[0] += 1
+        with Session() as s:
+            f = Flow(s, Check(f"send-shots-{theme}"))
+            send_cue_layout(f, theme, label)
+    print("written to", OUT)
+
+
+SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter, image_rows,
+                                         send_cue_layout]}
 
 
 def main():
     args = sys.argv[1:]
     if args[:1] == ["shots"]:
         shots(args[1] if len(args) > 1 else "now")
+        return
+    if args[:1] == ["send-shots"]:
+        send_shots(args[1] if len(args) > 1 else "now")
         return
     if args[:1] == ["image-shots"]:
         image_shots(args[1] if len(args) > 1 else "now")
