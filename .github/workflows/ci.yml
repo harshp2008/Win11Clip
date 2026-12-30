@@ -105,10 +105,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # The frontend unit tests import .ts files directly: Node 22.18 or newer.
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install Rust
