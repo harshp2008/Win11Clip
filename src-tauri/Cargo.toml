@@ -31,6 +31,9 @@ tauri-plugin-shell = "~2.3.5"
 
 # Clipboard Management - wayland-data-control for native Wayland support
 arboard = { version = "3.4", features = ["image-data", "wayland-data-control"] }
+# Only to ask whether arboard will write through the data-control protocol (clipboard_image.rs);
+# the same crate arboard uses.
+wl-clipboard-rs = "0.9"
 
 # Async Runtime
 tokio = { version = "1.52.2", features = ["full"] }

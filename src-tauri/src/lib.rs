@@ -2,7 +2,9 @@
 //! `main.rs` and `src/app/` (the binary) build the windows and call into these modules.
 //!
 //! - History and the clipboard: `clipboard_manager` (history store, reading and writing the
-//!   system clipboard), `emoji_manager` (recently used emojis), `user_settings`
+//!   system clipboard), `image_store` (the history's pictures, as files), `thumbnail` (their
+//!   small copies), `clipboard_image` and `x11_image` (writing a picture of any size to the
+//!   clipboard), `emoji_manager` (recently used emojis), `user_settings`
 //!   (`user_settings.json`), `legacy_data` (one-time copy of the old name's data)
 //! - The paste path: `focus_manager` (remember and give back the target window; X11 and GNOME
 //!   Wayland via window-calls), `paste_sync` (X11 focus barriers), `input_simulator` (the
@@ -22,12 +24,14 @@
 pub mod adaptive_dock;
 pub mod app_id;
 pub mod autostart_manager;
+pub mod clipboard_image;
 pub mod clipboard_manager;
 pub mod clipsync_feed;
 pub mod clipsync_notify;
 pub mod emoji_manager;
 pub mod focus_manager;
 pub mod ibus_hotkey;
+pub mod image_store;
 pub mod input_simulator;
 pub mod keep_open;
 pub mod legacy_data;
@@ -44,3 +48,4 @@ pub mod theme_manager;
 pub mod thumbnail;
 pub mod user_settings;
 pub mod window_position;
+pub mod x11_image;
