@@ -272,6 +272,10 @@ def open_and_escape(f: Flow):
     popup = f.open("clipboard")
     f.check("popup opens focused", popup and popup["focus"], popup)
     f.check("popup is kept above", (f.s.popup() or {}).get("above"), f.s.popup())
+    # GNOME hands the focus back by itself, so a target that was never saved does not show in the
+    # other checks: ask the app's log (Win11Clip B24).
+    saved = [line for line in f.s.app_log().splitlines() if "Saved target window" in line]
+    f.check("the target window is saved on the shortcut's path", saved, f.s.app_log()[-300:])
     f.s.key(KEY_ESC)
     f.check("Escape hides the popup", f.wait_hidden())
     time.sleep(0.3)

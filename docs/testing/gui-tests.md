@@ -53,7 +53,7 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `big_image_copy` | `xclip` copies a PNG over 16 MiB: it enters the history as a file with a thumbnail, `history.json` stays small, and after another copy a click pastes it (B59, B60) |
 | `image_file_gone_says_so` | a picture whose file was deleted: a click shows "Not pasted: …", the popup stays, nothing is pasted |
 | `terminal_shift` | Shift+click pastes into a VTE terminal; the app sends Ctrl+Shift+V |
-| `open_and_escape` | what Super+V runs (`--clipboard` to the running app): focused, kept above, Escape hides, focus returns; no focus-stealing notice |
+| `open_and_escape` | what Super+V runs (`--clipboard` to the running app): focused, kept above, the target window saved (Win11Clip B24), Escape hides, focus returns; no focus-stealing notice |
 | `click_away` | after the pointer was over the popup, clicking another window closes it (Win11Clip B30) |
 | `drag_handle` | dragging the handle moves the popup and does not close it |
 | `tab_switch` | `--clipboard` while the emoji tab is open switches in place and Enter pastes (Win11Clip B28) |
