@@ -6,7 +6,6 @@
 //! has transparency (the row then shows the surface colour behind it, not a blur). Paste, Send
 //! to devices and clipsync still use the full picture.
 
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use image::{imageops::FilterType, DynamicImage, ImageFormat, RgbaImage};
 use std::io::Cursor;
 
@@ -31,22 +30,21 @@ pub fn thumb_size(width: u32, height: u32) -> Option<(u32, u32)> {
     Some((w, h))
 }
 
-/// A thumbnail of `image` as a base64 PNG, or `None` when it already fits the box.
-pub fn thumbnail(image: &RgbaImage) -> Option<String> {
+/// A thumbnail of `image` as PNG bytes, or `None` when it already fits the box.
+pub fn thumbnail(image: &RgbaImage) -> Option<Vec<u8>> {
     let (w, h) = thumb_size(image.width(), image.height())?;
     let small = image::imageops::resize(image, w, h, FilterType::Triangle);
     let mut png = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(small)
         .write_to(&mut png, ImageFormat::Png)
         .ok()?;
-    Some(BASE64.encode(png.get_ref()))
+    Some(png.into_inner())
 }
 
 /// For an item saved before thumbnails (an old history file): its thumbnail and whether it has
-/// transparency, from its base64 PNG. `None` when the PNG cannot be read.
-pub fn for_stored(base64_png: &str) -> Option<(Option<String>, bool)> {
-    let bytes = BASE64.decode(base64_png).ok()?;
-    let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
+/// transparency, from its PNG. `None` when the PNG cannot be read.
+pub fn for_stored(png: &[u8]) -> Option<(Option<Vec<u8>>, bool)> {
+    let image = image::load_from_memory(png).ok()?.to_rgba8();
     Some((thumbnail(&image), has_alpha(image.as_raw())))
 }
 
@@ -54,10 +52,8 @@ pub fn for_stored(base64_png: &str) -> Option<(Option<String>, bool)> {
 mod tests {
     use super::*;
 
-    fn decode(base64_png: &str) -> RgbaImage {
-        image::load_from_memory(&BASE64.decode(base64_png).unwrap())
-            .unwrap()
-            .to_rgba8()
+    fn decode(png: &[u8]) -> RgbaImage {
+        image::load_from_memory(png).unwrap().to_rgba8()
     }
 
     #[test]
@@ -103,10 +99,10 @@ mod tests {
         DynamicImage::ImageRgba8(picture)
             .write_to(&mut png, ImageFormat::Png)
             .unwrap();
-        let (thumb, alpha) = for_stored(&BASE64.encode(png.get_ref())).unwrap();
+        let (thumb, alpha) = for_stored(png.get_ref()).unwrap();
         assert!(alpha);
         let thumb = decode(&thumb.unwrap());
         assert_eq!((thumb.width(), thumb.height()), (480, 192));
-        assert_eq!(for_stored("not base64 at all!"), None);
+        assert_eq!(for_stored(b"not a png"), None);
     }
 }

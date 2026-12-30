@@ -75,6 +75,7 @@ pub struct AppState {
 static CLIPSYNC_FEED_ON: AtomicBool = AtomicBool::new(true);
 
 mod app;
+use app::image_protocol;
 // The app modules see main.rs's imports, flags and AppState through their `use crate::*`.
 use app::commands::*;
 use app::paste::*;
@@ -179,10 +180,13 @@ fn main() {
 
     // Load user settings to get max_history_size
     let user_settings = UserSettingsManager::new().load();
-    let clipboard_manager = Arc::new(Mutex::new(ClipboardManager::new(
+    // Loaded in `setup`, which only the first instance reaches: every Super+V runs this far in
+    // a helper process, which must not read, move or delete anything of the history.
+    let clipboard_manager = Arc::new(Mutex::new(ClipboardManager::unloaded(
         history_path,
         user_settings.max_history_size,
     )));
+    let images = clipboard_manager.lock().images().clone();
 
     let emoji_manager = Arc::new(Mutex::new(EmojiManager::new(base_dir.clone())));
 
@@ -190,6 +194,10 @@ fn main() {
     let clipsync_feed = Arc::new(Mutex::new(Feed::default()));
 
     tauri::Builder::default()
+        // The list's pictures, read from the image store when a row shows them.
+        .register_uri_scheme_protocol(image_protocol::SCHEME, move |_context, request| {
+            image_protocol::respond(&images, request.uri().path())
+        })
         .plugin(tauri_plugin_shell::init())
         // Global shortcut plugin for cross-platform hotkeys
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -255,6 +263,10 @@ fn main() {
         })
         .setup(move |app| {
             let app_handle = app.handle().clone();
+
+            // Only the first instance gets here, and no command can be handled before
+            // `setup` returns: the history is read now.
+            clipboard_manager.lock().load();
 
             // This runs only for the primary instance, after the
             // single-instance plugin has rejected shortcut helper processes.

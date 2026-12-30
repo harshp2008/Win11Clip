@@ -20,8 +20,9 @@
 //! notices changes by content, so it would not see that write and would use the notice up on the
 //! next real copy instead.
 
+use crate::clipboard_formats;
 use crate::clipboard_manager::calculate_hash;
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use crate::image_store::Png;
 use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -52,8 +53,8 @@ static LAST_IMAGE: LastImage = LastImage(AtomicU64::new(0));
 pub enum Item {
     /// Text, or the plain text of a rich item (clipsync reads the plain text).
     Text(String),
-    /// A history image: base64 PNG, as the history stores it.
-    Image(String),
+    /// A history image's PNG (a file of the image store, as a rule).
+    Image(Png),
 }
 
 /// What the clipboard holds now. A trait so tests never touch the real clipboard.
@@ -61,19 +62,35 @@ pub trait Probe: Send + 'static {
     fn text(&mut self) -> Option<String>;
     /// Width, height and RGBA bytes.
     fn image(&mut self) -> Option<(usize, usize, Vec<u8>)>;
+    /// Whether this program itself offers `png` on the clipboard now: known without reading it,
+    /// which takes too long for a large picture.
+    fn offers(&mut self, _png: &Png) -> bool {
+        false
+    }
 }
 
 /// The real clipboard.
 pub struct SystemClipboard;
 
 impl Probe for SystemClipboard {
+    // Only what is offered is asked for (clipboard_formats.rs, Win11Clip B60).
     fn text(&mut self) -> Option<String> {
+        if !clipboard_formats::may_have(clipboard_formats::offered(), |f| f.text) {
+            return None;
+        }
         arboard::Clipboard::new().ok()?.get_text().ok()
     }
 
     fn image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        if !clipboard_formats::may_have(clipboard_formats::offered(), |f| f.image) {
+            return None;
+        }
         let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
         Some((image.width, image.height, image.bytes.into_owned()))
+    }
+
+    fn offers(&mut self, png: &Png) -> bool {
+        crate::x11_image::offered().as_ref() == Some(png)
     }
 }
 
@@ -212,8 +229,8 @@ fn run_ignore_next(command: &Path, timeout: Duration) -> Notice {
     }
 }
 
-fn same_pixels(base64_png: &str, now: (usize, usize, Vec<u8>)) -> bool {
-    let Ok(bytes) = BASE64.decode(base64_png) else {
+fn same_pixels(png: &Png, now: (usize, usize, Vec<u8>)) -> bool {
+    let Ok(bytes) = png.bytes() else {
         return false;
     };
     let Ok(image) = image::load_from_memory(&bytes) else {
@@ -230,11 +247,9 @@ fn holds(item: &Item, wrote_this_image_last: bool, probe: &mut impl Probe) -> bo
         Item::Text(text) => probe.text().as_deref() == Some(text) && probe.image().is_none(),
         // Equal pixels are not enough: another program's copy of the same picture has other
         // bytes, which clipsync sees as a change. Only our own earlier write is byte for byte.
-        Item::Image(base64_png) => {
+        Item::Image(png) => {
             wrote_this_image_last
-                && probe
-                    .image()
-                    .is_some_and(|now| same_pixels(base64_png, now))
+                && (probe.offers(png) || probe.image().is_some_and(|now| same_pixels(png, now)))
         }
     }
 }
@@ -277,8 +292,9 @@ pub fn notify_with(
     budget: Duration,
 ) -> Notice {
     let wrote_this_image_last = match &item {
-        Item::Image(data) => {
-            let hash = calculate_hash(data);
+        Item::Image(png) => {
+            // A store file is named after its item and never rewritten: its name will do.
+            let hash = calculate_hash(png);
             last.0.swap(hash, Ordering::SeqCst) == hash
         }
         Item::Text(_) => {
@@ -390,7 +406,7 @@ pub fn send_again(
     write: impl FnOnce() -> Result<(), String>,
 ) -> Result<String, String> {
     let hash = match &item {
-        Item::Image(data) => calculate_hash(data),
+        Item::Image(png) => calculate_hash(png),
         Item::Text(_) => 0,
     };
     let wrote_this_image_last = hash != 0 && last.0.load(Ordering::SeqCst) == hash;

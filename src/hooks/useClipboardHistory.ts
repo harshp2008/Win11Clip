@@ -93,11 +93,12 @@ export function useClipboardHistory() {
     [fetchHistory]
   )
 
-  // Paste an item
+  // Paste an item. Returns why it failed, or null.
   const pasteItem = useCallback(
-    async (id: string, shiftHeld: boolean = false) => {
+    async (id: string, shiftHeld: boolean = false): Promise<string | null> => {
       try {
         await invoke('paste_item', { id, shiftHeld })
+        return null
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err)
         console.warn('[useClipboardHistory] Paste failed, refreshing history:', errorMessage)
@@ -105,6 +106,7 @@ export function useClipboardHistory() {
         // The backend already emits history-sync event, but we fetch as backup
         await fetchHistory()
         setError(errorMessage)
+        return errorMessage
       }
     },
     [fetchHistory]

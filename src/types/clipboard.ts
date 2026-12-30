@@ -20,13 +20,20 @@ export interface RichTextContent {
 export interface ImageContent {
   type: 'Image'
   data: {
+    /** Empty, except for an old item whose picture could not be moved to a file. */
     base64: string
     width: number
     height: number
-    /** A small copy for the list (base64 PNG, at most 548 × 192); absent for small pictures. */
+    /** The picture's file name in the image store, served as `w11cimg://`. */
+    file?: string
+    /** A small copy for the list (at most 548 × 192); absent for small pictures. */
+    thumb_file?: string
+    /** The same, as base64 PNG, beside `base64`. */
     thumb?: string
     /** Any pixel not fully opaque. */
     has_alpha?: boolean
+    /** The copied picture's width and height, when it was too large and was scaled down. */
+    shrunk_from?: [number, number]
   }
 }
 

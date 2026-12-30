@@ -2,6 +2,7 @@
  * Class names shared by the history row's parts (icon sizes, compact or not).
  */
 import { clsx } from 'clsx'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import type { ClipboardItem } from '../../../types/clipboard'
 
 export function getIconSize(effectiveCompact: boolean) {
@@ -15,9 +16,12 @@ export function getIconContainerClasses(effectiveCompact: boolean) {
   )
 }
 
-/** The picture the list shows for an image item: its thumbnail, or the picture when small. */
+/** The picture the list shows for an image item: its thumbnail, or the picture when small.
+ *  Loaded from the image store by the page itself, when a row shows it. */
 export function listImageSrc(item: ClipboardItem): string | null {
   if (item.content.type !== 'Image') return null
-  const { thumb, base64 } = item.content.data
+  const { thumb_file, file, thumb, base64 } = item.content.data
+  const name = thumb_file ?? file
+  if (name) return convertFileSrc(name, 'w11cimg')
   return `data:image/png;base64,${thumb ?? base64}`
 }

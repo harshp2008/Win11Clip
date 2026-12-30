@@ -16,7 +16,15 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 - **Image items show the picture across the whole item**, without the generic image icon, with its size ("555 × 669") next to the time. Small and pixel-art pictures are scaled up sharply; pictures that do not fill the frame get a blurred copy behind them. The list draws small thumbnails, made once when an image is copied (old images get one the first time the new version starts), instead of the full picture.
 - **The scrollbar is a thin overlay** that grows when the pointer is on it, as in Windows 11, and never covers the items.
 
+- **Pictures are files now, not text inside the history.** The history takes far less memory, and large screenshots no longer make the app grow until the system kills it (Win11Clip B59).
+
 ## What was fixed
+
+- A picture over about 16 MB as PNG never reached the clipboard, and nothing said so (Win11Clip B23). It now pastes.
+- A picture of a few MB copied with `xclip` (many screenshot scripts use it) did not enter the history, and could not be pasted anywhere until something else was copied (Win11Clip B60).
+- A paste that failed did nothing and said nothing. The popup now says why ("Not pasted: …") (Win11Clip B61).
+- The history file was rewritten in place, and a damaged one was replaced by an empty history at the next copy. It is now written atomically, and a file that cannot be read is renamed and kept (Win11Clip B62).
+- Each press of Super+V read the whole history file in a short-lived second process (Win11Clip B63).
 
 - Emojis, symbols and kaomoji you placed with the pickers were sent to your other devices by clipsync and stayed on your clipboard (Win11Clip B44). They are no longer synced, and the clipboard holds what it held before.
 - After Send to devices, your next copy within 3 seconds was not synced (B45).
@@ -40,6 +48,8 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 - The installer and `make install` stop a running Win11Clip by its exact program name. Before, waiting for an old AppImage to quit could match any program whose command line merely mentioned the name (an editor with a Win11Clip file open, a terminal), and wait out its timeout.
 
 ## Known issues and upgrading
+
+- On the first start the pictures move from `history.json` to `~/.local/share/win11clip/images/`. The old file is kept as `history.json.before-images` for 30 days. To go back to an older version, stop Win11Clip and copy that file over `history.json` first: an older version shows the moved pictures as empty.
 
 - Placeholders for incoming images need a clipsync that puts its image announce on the status feed; current clipsync does not yet, so for now the item simply appears when it lands (with its device).
 - "Close on Background Typing" is gone from Settings: it never did anything (Win11Clip B29). Settings files that still have it load as before.

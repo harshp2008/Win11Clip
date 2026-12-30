@@ -47,6 +47,9 @@ Each scenario gets its own shell, app, target window and empty app data.
 |---|---|
 | `text_click`, `text_enter` | a history text item pastes by click and by Enter; the popup hides; one `clipsync ignore-next` |
 | `image_click` | a history image pastes (the target reads an 8x6 PNG) |
+| `big_image_click` | an old history (picture inside `history.json`) with a PNG over 16 MiB: it is backed up, the picture moves into a file byte for byte, and a click pastes it (Win11Clip B23, B59) |
+| `big_image_copy` | `xclip` copies a PNG over 16 MiB: it enters the history as a file with a thumbnail, `history.json` stays small, and after another copy a click pastes it (B59, B60) |
+| `image_file_gone_says_so` | a picture whose file was deleted: a click shows "Not pasted: …", the popup stays, nothing is pasted |
 | `terminal_shift` | Shift+click pastes into a VTE terminal; the app sends Ctrl+Shift+V |
 | `open_and_escape` | what Super+V runs (`--clipboard` to the running app): focused, kept above, Escape hides, focus returns; no focus-stealing notice |
 | `click_away` | after the pointer was over the popup, clicking another window closes it (Win11Clip B30) |
@@ -111,6 +114,13 @@ answers), and records them. `Session.stop_fake_clipsync()` makes clipsync quit;
 The page's `send cue: row=N left= top= right= bottom=` and `send notice: STATE TEXT` lines
 (`W11C_SHOW_DEBUG=1`) tell the scenarios where the cue is and what the notice says. `shots.py LABEL [menu]` takes the pictures of an item under the pointer (and its
 menu) in dark and light theme, cropped to the popup.
+
+## Memory (`memory.py`)
+
+`scripts/gui-test/run.sh [--binary PATH] memory.py [MB ...]` (default `40 10`) starts the app with
+a history that holds one random picture of each size, written the old way (inside
+`history.json`), and prints per phase (first start, popup, paste, copy, later start) the peak PSS
+of the app's process tree and the app process's peak RSS. It is a measurement, not a test.
 
 ## What it does not cover
 

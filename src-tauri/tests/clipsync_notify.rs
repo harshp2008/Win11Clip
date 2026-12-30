@@ -1,7 +1,6 @@
 //! The "this is a paste" notice to clipsync, against a fake `clipsync` and a fake clipboard.
 //! Nothing here runs the real clipsync or touches the real clipboard.
 
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
@@ -13,6 +12,7 @@ use win11clip_lib::clipsync_notify::{
     choose_teller, find_command, notify, notify_with, paste_with_notice, send_again, Item,
     LastImage, Notice, Probe, Teller, BUDGET, SOCKET_BUDGET,
 };
+use win11clip_lib::image_store::Png;
 use win11clip_lib::user_settings::UserSettings;
 
 /// A new directory inside `target/`, holding a link named `clipsync` to the fake.
@@ -283,7 +283,7 @@ fn an_image_is_skipped_only_when_this_app_put_it_there_last() {
     let pixels = image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
     let mut png = Cursor::new(Vec::new());
     pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
-    let item = Item::Image(BASE64.encode(png.into_inner()));
+    let item = Item::Image(Png::Bytes(png.into_inner().into()));
     let board = Board {
         image: Some((2, 2, pixels.into_raw())),
         ..Board::default()

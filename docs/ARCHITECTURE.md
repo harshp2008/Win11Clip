@@ -45,6 +45,15 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
 
 - **`clipboard_manager.rs`**: the history (items, pins, `history.json`) and reading and writing
   the system clipboard.
+- **`image_store.rs`**: history pictures as files (`images/<uuid>.png` and `.thumb.png`), their
+  size limits and atomic writes. `app/image_protocol.rs` serves them to the page as
+  `w11cimg://` URLs, so no picture travels in an event or a command reply (B59).
+- **`clipboard_image.rs`**, **`x11_image.rs`**: putting a picture on the clipboard. Up to 8 MiB
+  of PNG (and always where the compositor has data-control) arboard does it; larger ones on X11
+  and XWayland are offered by the app's own selection owner, in pieces (ICCCM INCR), because
+  arboard writes a picture in one request and the X server takes at most 16 MiB (B23).
+- **`clipboard_formats.rs`**: what the clipboard's owner offers (X11 `TARGETS`) and how often it
+  changed (XFixes). Only offered formats are read (B60).
 - **`app/`**: `commands.rs` (every `invoke(...)` target), `window.rs` (show, hide, place the
   popup), `paste.rs` (the ordinary paste), `show_gate.rs` (show only after the right tab is
   applied), `reveal.rs` (the popup stays transparent after a show until the page has painted
@@ -109,7 +118,8 @@ clipboard step as from history, then the ordinary paste.
 ## New items in the history
 
 `start_clipboard_watcher` (`app/watchers.rs`) polls the clipboard, adds new text, rich text and
-images to `ClipboardManager`, and sends `clipboard-changed` to the page. Other events the page
+images to `ClipboardManager` (a picture is read once per copy), and sends `clipboard-changed` to
+the page. Other events the page
 listens to: `history-sync` (whole list), `history-cleared`, `app-settings-changed`,
 `clipsync-feed`, `system-theme-changed`, `window-shown`, `switch-tab`.
 
@@ -133,7 +143,11 @@ User-facing details: [clipsync.md](clipsync.md).
 ## Settings
 
 - Stored in `~/.config/win11clip/user_settings.json` (`user_settings.rs`); history in
-  `~/.local/share/win11clip/history.json`.
+  `~/.local/share/win11clip/history.json`, its pictures in `images/` beside it. A history from
+  before the picture files is converted at start and kept as `history.json.before-images` for
+  30 days (Clear all removes it). A history that cannot be read is renamed
+  `history.json.unreadable-<time>`, never overwritten. Only the running app loads it: the
+  second instance that Super+V starts does not.
 - The page reads them with `get_user_settings` and saves with `set_user_settings`, which
   applies what the backend owns (history size, clipsync, tray icon) and sends
   `app-settings-changed` to every window.

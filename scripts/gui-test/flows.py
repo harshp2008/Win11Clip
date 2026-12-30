@@ -8,12 +8,16 @@ out/results.json in the sandbox. See docs/testing/gui-tests.md.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import re
 import shutil
+import struct
 import sys
 import time
 import traceback
+import zlib
 
 from harness import CONFIG, DATA, HERE, OUT, SANDBOX, Session, wait_for
 
@@ -1038,8 +1042,97 @@ def shift_click_with_clipsync(f: Flow):
     f.check("no send", not f.sends(), f.s.clipsync_requests)
 
 
+# A noise picture of this size is about 18 MB as PNG: more than one X11 request can carry
+# (16 MiB), which is where pasting used to fail silently (Win11Clip B23).
+BIG = (3000, 2000)
+
+
+def noise_png(width, height):
+    """An RGB PNG of random pixels, which do not compress."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\x00" + os.urandom(width * 3) for _ in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")
+
+
+def inline_image_item(i, png, width, height):
+    """An image as the builds before the image store saved it: inside history.json."""
+    return {"id": f"id-{i}",
+            "content": {"type": "Image", "data": {"base64": base64.b64encode(png).decode(), "width": width, "height": height}},
+            "timestamp": "2026-12-24T10:00:00Z", "pinned": False, "preview": f"Image ({width}x{height}) #{i}"}
+
+
+def big_image_click(f: Flow):
+    """An old history with a picture over 16 MB: it moves into a file and pastes."""
+    png = noise_png(*BIG)
+    f.check("the test picture is over 16 MiB", len(png) > 16 * 1024 * 1024, len(png))
+    f.start(history=[inline_image_item(1, png, *BIG), text_item(1, "W11C-TEST-alpha", 9)], env=DEBUG)
+    history = f.saved_history()
+    data = history[0]["content"]["data"] if history else {}
+    f.check("the history holds no picture", data.get("base64") == "" and data.get("file"),
+            (DATA / "history.json").stat().st_size)
+    f.check("the picture is a file, byte for byte",
+            data.get("file") and (DATA / "images" / data["file"]).read_bytes() == png)
+    f.check("the old history is backed up", (DATA / "history.json.before-images").exists())
+    f.open("clipboard")
+    time.sleep(0.5)
+    f.click_popup(*HISTORY_ROWS[0])
+    want = "image %dx%d" % BIG
+    f.check("the picture arrives", f.t.wait_text(lambda x: x == want, 15), f.t.text())
+    f.check("popup hides", f.wait_hidden())
+    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+
+
+def big_image_copy(f: Flow):
+    """A picture over 16 MB copied in another program enters the history as a file, and pastes
+    again after something else was on the clipboard."""
+    png = noise_png(*BIG)
+    path = OUT / "copied.png"
+    path.write_bytes(png)
+    f.start()
+    f.s.spawn("xclip", ["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(path)])
+
+    def copied():
+        items = f.saved_history()
+        data = items[0]["content"]["data"] if items and items[0]["content"]["type"] == "Image" else {}
+        return data if isinstance(data, dict) and data.get("width") == BIG[0] else None
+
+    data = wait_for(copied, 30, "the copied picture in the history")
+    f.check("it is a file of over 16 MiB", (DATA / "images" / data["file"]).stat().st_size > 16 * 1024 * 1024)
+    f.check("with a thumbnail", data.get("thumb_file") and (DATA / "images" / data["thumb_file"]).exists(), data)
+    f.check("the history file stays small", (DATA / "history.json").stat().st_size < 4000,
+            (DATA / "history.json").stat().st_size)
+    # Something else takes the clipboard, then the picture is pasted from the list.
+    f.s.spawn("xclip2", ["xclip", "-selection", "clipboard", "-i", "/etc/hostname"])
+    time.sleep(1.5)
+    f.open("clipboard")
+    time.sleep(0.5)
+    rows = f.saved_history()
+    index = next(i for i, item in enumerate(rows) if item["content"]["type"] == "Image"
+                 and item["content"]["data"]["width"] == BIG[0])
+    f.click_popup(*HISTORY_ROWS[index])
+    want = "image %dx%d" % BIG
+    f.check("the picture arrives", f.t.wait_text(lambda x: x == want, 15), (index, f.t.text()))
+
+
+def image_file_gone_says_so(f: Flow):
+    """A paste that cannot be done says why instead of doing nothing."""
+    f.start(history=[inline_image_item(1, noise_png(64, 48), 64, 48)], env=DEBUG)
+    data = f.saved_history()[0]["content"]["data"]
+    (DATA / "images" / data["file"]).unlink()
+    f.open("clipboard")
+    time.sleep(0.5)
+    f.click_popup(*HISTORY_ROWS[0])
+    time.sleep(1.0)
+    f.check("the notice says why", "paste notice: the picture's file is missing" in f.s.app_log())
+    f.check("the popup stays open", f.visible())
+    f.check("nothing pasted", f.t.text() == "", repr(f.t.text()))
+
+
 SCENARIOS = {fn.__name__: fn for fn in [
-    text_click, text_enter, image_click, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
+    text_click, text_enter, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,
@@ -1067,9 +1160,13 @@ def main():
         started = time.monotonic()
         try:
             with Session() as s:
-                SCENARIOS[name](Flow(s, check))
-                (OUT / f"{name}.app.log").write_text(s.app_log())
-                (OUT / f"{name}-{run}.app.log").write_text(s.app_log())
+                try:
+                    SCENARIOS[name](Flow(s, check))
+                finally:
+                    # Also when the scenario threw: that is when the log is wanted.
+                    if (OUT / "app.log").exists():
+                        (OUT / f"{name}.app.log").write_text(s.app_log())
+                        (OUT / f"{name}-{run}.app.log").write_text(s.app_log())
         except Exception as error:  # a broken scenario is a failure, not a crash of the run
             check("scenario ran to the end", False, f"{error!r}")
             traceback.print_exc()

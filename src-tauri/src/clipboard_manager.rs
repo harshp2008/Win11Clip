@@ -1,15 +1,20 @@
 //! The clipboard history: items (text, rich text, images), pins, the history file, and reading
 //! and writing the system clipboard. The paste keystroke itself is `input_simulator`'s job.
+//!
+//! The history file holds no pictures: each is a PNG file in `images/` beside it
+//! (image_store.rs), so neither memory nor the messages to the popup carry them (Win11Clip
+//! B59). History files from before are moved over when loaded, after a backup.
 
+use crate::image_store::{self, Png, Store};
 use arboard::{Clipboard, ImageData};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use chrono::{DateTime, Utc};
-use image::{DynamicImage, ImageFormat};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io::Cursor;
-use std::path::PathBuf;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 // --- Constants ---
@@ -24,6 +29,12 @@ const GIF_CACHE_MARKERS: [&str; 2] = [
     "win11-clipboard-history/gifs/",
 ];
 const FILE_URI_PREFIX: &str = "file://";
+/// Added to the history file's name for the copy made before pictures were moved to files.
+const BACKUP_SUFFIX: &str = ".before-images";
+/// How long that copy is kept. "Clear all" removes it at once.
+const BACKUP_KEEP: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// How many such copies there can be (one per time an older build wrote pictures inline again).
+const MAX_BACKUPS: u32 = 5;
 
 // --- Helper Functions ---
 
@@ -74,18 +85,30 @@ pub enum ClipboardContent {
     Text(String),
     /// Rich text with HTML formatting (plain text + optional HTML)
     RichText { plain: String, html: String },
-    /// Image as base64 encoded PNG
+    /// An image: a PNG in the image store (`file`), with its list thumbnail (`thumb_file`)
     Image {
+        /// Empty, except for an item of an older history file that could not be moved to a
+        /// file. Always written: an older build needs the key to read the history at all.
+        #[serde(default)]
         base64: String,
         width: u32,
         height: u32,
-        /// A small copy for the list (thumbnail.rs), base64 PNG; absent when the picture is
-        /// small already (the list then shows `base64`) and in history files from before B43.
+        /// The picture's file name in the store (image_store.rs).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
+        /// The base64 thumbnail of an older history file; moved to `thumb_file` on load.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thumb: Option<String>,
+        /// A small copy for the list (thumbnail.rs); absent when the picture is small already
+        /// (the list then shows the picture) and until the backfill made one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thumb_file: Option<String>,
         /// Any pixel not fully opaque: the row shows the surface colour behind it, not a blur.
         #[serde(default)]
         has_alpha: bool,
+        /// The copied picture's size, when it was too large to keep and was scaled down.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shrunk_from: Option<[u32; 2]>,
     },
 }
 
@@ -137,29 +160,15 @@ impl ClipboardItem {
         Self::create(ClipboardContent::RichText { plain, html }, preview)
     }
 
-    /// An image item: base64 data and size; the content hash is kept in its preview text.
-    pub fn new_image(
-        base64: String,
-        width: u32,
-        height: u32,
-        hash: u64,
-        thumb: Option<String>,
-        has_alpha: bool,
-    ) -> Self {
-        // We store the hash in the preview string to persist it across sessions
-        // without breaking the serialization schema of existing data.
-        let preview = format!("Image ({}x{}) #{}", width, height, hash);
-
-        Self::create(
+    /// The files of this item in the image store.
+    fn files(&self) -> impl Iterator<Item = &String> {
+        let (file, thumb_file) = match &self.content {
             ClipboardContent::Image {
-                base64,
-                width,
-                height,
-                thumb,
-                has_alpha,
-            },
-            preview,
-        )
+                file, thumb_file, ..
+            } => (file.as_ref(), thumb_file.as_ref()),
+            _ => (None, None),
+        };
+        file.into_iter().chain(thumb_file)
     }
 
     fn create(content: ClipboardContent, preview: String) -> Self {
@@ -198,6 +207,16 @@ pub struct ClipboardManager {
     last_added_text_hash: Option<u64>,
     /// Path to save the history file
     persistence_path: PathBuf,
+    /// The pictures, beside the history file.
+    images: Store,
+    /// The picture files the history file on disk refers to: what a save no longer refers to
+    /// is deleted after it.
+    saved_files: HashSet<String>,
+    /// The history file exists but could not be read: it is not written over.
+    read_only: bool,
+    /// See [`image_store::MAX_IMAGE_BYTES`] and [`image_store::MAX_UNPINNED_BYTES`].
+    max_image_bytes: u64,
+    max_unpinned_bytes: u64,
     /// Maximum number of history items to keep
     max_history_size: usize,
     /// See [`ClipboardManager::set_next_source`].
@@ -215,19 +234,42 @@ impl ClipboardManager {
 
     /// Loads the history file (or starts empty) with the given length limit.
     pub fn new(persistence_path: PathBuf, max_history_size: usize) -> Self {
+        let mut manager = Self::unloaded(persistence_path, max_history_size);
+        manager.load();
+        manager
+    }
+
+    /// An empty manager that has not touched the disk yet: call [`Self::load`]. For the app,
+    /// whose helper processes (every Super+V) must not read, move or delete anything.
+    pub fn unloaded(persistence_path: PathBuf, max_history_size: usize) -> Self {
         // Normalize the requested max size and avoid huge allocations
         let max_size = Self::clamp_max_history_size(max_history_size);
-        let mut manager = Self {
-            history: Vec::with_capacity(max_size),
+        Self {
+            history: Vec::new(),
             last_pasted_text: None,
             last_pasted_image_hash: None,
             last_added_text_hash: None,
+            images: Store::beside(&persistence_path),
             persistence_path,
+            saved_files: HashSet::new(),
+            read_only: false,
+            max_image_bytes: image_store::MAX_IMAGE_BYTES,
+            max_unpinned_bytes: image_store::MAX_UNPINNED_BYTES,
             max_history_size: max_size,
             next_source: None,
-        };
-        manager.load_history();
-        manager
+        }
+    }
+
+    /// Other size limits for pictures: the largest one kept, and the most that unpinned ones
+    /// take together.
+    pub fn set_image_limits(&mut self, max_image_bytes: u64, max_unpinned_bytes: u64) {
+        self.max_image_bytes = max_image_bytes;
+        self.max_unpinned_bytes = max_unpinned_bytes;
+    }
+
+    /// The pictures' folder.
+    pub fn images(&self) -> &Store {
+        &self.images
     }
 
     /// Updates the maximum history size and enforces the new limit
@@ -255,76 +297,273 @@ impl ClipboardManager {
         self.max_history_size
     }
 
-    fn load_history(&mut self) {
-        if !self.persistence_path.exists() {
-            return;
-        }
+    /// Reads the history file, moves pictures of an older one into files (after a backup) and
+    /// deletes picture files nothing refers to.
+    pub fn load(&mut self) {
+        self.history.clear();
+        self.read_only = false;
+        self.remove_old_backups(BACKUP_KEEP);
 
-        match fs::read_to_string(&self.persistence_path) {
-            Ok(content) => {
-                match serde_json::from_str::<Vec<ClipboardItem>>(&content) {
-                    Ok(items) => {
-                        // Reorder items so pinned come first while preserving order within each group
-                        let mut pinned_items = Vec::new();
-                        let mut unpinned_items = Vec::new();
-
-                        for item in items {
-                            if item.pinned {
-                                pinned_items.push(item);
-                            } else {
-                                unpinned_items.push(item);
-                            }
-                        }
-
-                        pinned_items.extend(unpinned_items);
-                        self.history = pinned_items;
-                        // Ensure loaded history respects configured limit immediately
-                        let history_trimmed = self.enforce_history_limit();
-                        // If the loaded history was trimmed, persist it so disk stays in sync.
-                        // Avoid saving when nothing changed.
-                        if history_trimmed {
-                            self.save_history();
-                        }
-                        // Initialize last_added_text_hash from the most recent item (even if pinned)
-                        // This prevents duplication on startup if the clipboard content matches the top item
-                        if let Some(first) = self.history.first() {
-                            match &first.content {
-                                ClipboardContent::Text(text) => {
-                                    self.last_added_text_hash = Some(calculate_hash(text));
-                                }
-                                ClipboardContent::RichText { plain, .. } => {
-                                    self.last_added_text_hash = Some(calculate_hash(plain));
-                                }
-                                ClipboardContent::Image { .. } => {
-                                    if let Some(_hash) = first.extract_image_hash() {
-                                        // We don't have a separate last_added_image_hash,
-                                        // but we can at least avoid text hash collision
-                                        self.last_added_text_hash = None;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => eprintln!("Failed to parse history: {}", e),
-                }
+        let content = match fs::read_to_string(&self.persistence_path) {
+            Ok(content) => content,
+            // No sweep: without a history nothing says which pictures are orphans, and one
+            // that was moved aside can still be put back.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                eprintln!("Failed to read history file: {}", e);
+                self.set_aside_unreadable();
+                return;
             }
-            Err(e) => eprintln!("Failed to read history file: {}", e),
+            Err(e) => {
+                eprintln!("Failed to read history file (it is left alone): {}", e);
+                self.read_only = true;
+                return;
+            }
+        };
+        let mut items = match serde_json::from_str::<Vec<ClipboardItem>>(&content) {
+            Ok(items) => items,
+            Err(e) => {
+                eprintln!("Failed to parse history: {}", e);
+                self.set_aside_unreadable();
+                return;
+            }
+        };
+        drop(content);
+
+        let repaired = self.repair_images(&mut items);
+        let migrated = self.migrate_inline_images(&mut items);
+
+        // Reorder items so pinned come first while preserving order within each group
+        let (mut pinned_items, unpinned_items): (Vec<_>, Vec<_>) =
+            items.into_iter().partition(|item| item.pinned);
+        pinned_items.extend(unpinned_items);
+        self.history = pinned_items;
+        self.saved_files = self.referenced_files();
+
+        // Ensure loaded history respects configured limit immediately
+        let trimmed = self.enforce_history_limit();
+        // Persist only when something changed, so disk stays in sync.
+        if repaired || migrated || trimmed {
+            self.save_history();
+        }
+        self.images.sweep(&self.referenced_files());
+
+        // Initialize last_added_text_hash from the most recent item (even if pinned)
+        // This prevents duplication on startup if the clipboard content matches the top item
+        if let Some(first) = self.history.first() {
+            match &first.content {
+                ClipboardContent::Text(text) => {
+                    self.last_added_text_hash = Some(calculate_hash(text));
+                }
+                ClipboardContent::RichText { plain, .. } => {
+                    self.last_added_text_hash = Some(calculate_hash(plain));
+                }
+                ClipboardContent::Image { .. } => {}
+            }
         }
     }
 
-    /// Writes the history file.
-    pub fn save_history(&self) {
-        match serde_json::to_string_pretty(&self.history) {
-            Ok(content) => {
-                if let Some(parent) = self.persistence_path.parent() {
-                    let _ = fs::create_dir_all(parent);
+    /// Every picture file an item refers to.
+    fn referenced_files(&self) -> HashSet<String> {
+        self.history
+            .iter()
+            .flat_map(ClipboardItem::files)
+            .cloned()
+            .collect()
+    }
+
+    /// The history file is damaged: it and the pictures are renamed, never deleted, so that
+    /// nothing is written over them.
+    fn set_aside_unreadable(&mut self) {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let aside = |path: &Path| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(format!(".unreadable-{stamp}"));
+            PathBuf::from(name)
+        };
+        let to = aside(&self.persistence_path);
+        if let Err(e) = fs::rename(&self.persistence_path, &to) {
+            eprintln!("Could not set the damaged history aside (it is left alone): {e}");
+            self.read_only = true;
+            return;
+        }
+        eprintln!("The damaged history is kept as {}", to.display());
+        if self.images.dir().is_dir() {
+            let _ = fs::rename(self.images.dir(), aside(self.images.dir()));
+        }
+    }
+
+    /// Drops picture items whose file is gone, and takes back the file of an item that lost its
+    /// name (an older build wrote the history in between). Returns whether anything changed.
+    fn repair_images(&self, items: &mut Vec<ClipboardItem>) -> bool {
+        // Without the folder nothing can be said about the files: keep the items.
+        let folder = self.images.dir().is_dir();
+        let images = &self.images;
+        let mut changed = false;
+        items.retain_mut(|item| {
+            let ClipboardContent::Image {
+                base64,
+                file,
+                thumb_file,
+                ..
+            } = &mut item.content
+            else {
+                return true;
+            };
+            if !base64.is_empty() {
+                return true;
+            }
+            if let Some(name) = file.as_deref() {
+                if !image_store::is_store_name(name) || (folder && !images.exists(name)) {
+                    changed = true;
+                    return false;
                 }
-                if let Err(e) = fs::write(&self.persistence_path, content) {
-                    eprintln!("Failed to save history: {}", e);
+            } else {
+                let name = image_store::picture_name(&item.id);
+                if !images.exists(&name) {
+                    changed = true;
+                    return false;
+                }
+                *file = Some(name);
+                let thumb = image_store::thumb_name(&item.id);
+                if images.exists(&thumb) {
+                    *thumb_file = Some(thumb);
+                }
+                changed = true;
+            }
+            if let Some(name) = thumb_file.as_deref() {
+                if folder && !images.exists(name) {
+                    *thumb_file = None;
+                    changed = true;
                 }
             }
-            Err(e) => eprintln!("Failed to serialize history: {}", e),
+            true
+        });
+        changed
+    }
+
+    /// Moves the base64 pictures of an older history file into files. The history file is
+    /// copied first; without that copy nothing is moved. A picture that cannot be written stays
+    /// inline. Returns whether anything moved.
+    fn migrate_inline_images(&self, items: &mut [ClipboardItem]) -> bool {
+        let inline = items.iter().any(|item| {
+            matches!(&item.content,
+                ClipboardContent::Image { base64, file: None, .. } if !base64.is_empty())
+        });
+        if !inline {
+            return false;
         }
+        match self.back_up() {
+            Ok(to) => println!(
+                "[images] moving the history's pictures into files; the old history is kept as {}",
+                to.display()
+            ),
+            Err(e) => {
+                eprintln!("[images] could not back up the history, pictures stay inline: {e}");
+                return false;
+            }
+        }
+        let mut moved = false;
+        for item in items {
+            let ClipboardContent::Image {
+                base64,
+                file,
+                thumb,
+                thumb_file,
+                ..
+            } = &mut item.content
+            else {
+                continue;
+            };
+            if file.is_some() {
+                continue;
+            }
+            let Some(bytes) = image_store::decode_base64(base64) else {
+                continue;
+            };
+            let stem = if image_store::is_store_name(&image_store::picture_name(&item.id)) {
+                item.id.clone()
+            } else {
+                Uuid::new_v4().to_string()
+            };
+            let name = image_store::picture_name(&stem);
+            if let Err(e) = self.images.write(&name, &bytes) {
+                eprintln!("[images] could not write a picture, it stays inline: {e}");
+                continue;
+            }
+            *file = Some(name);
+            *base64 = String::new();
+            moved = true;
+            if let Some(small) = thumb.as_deref().and_then(image_store::decode_base64) {
+                let name = image_store::thumb_name(&stem);
+                if self.images.write(&name, &small).is_ok() {
+                    *thumb_file = Some(name);
+                    *thumb = None;
+                }
+            }
+        }
+        moved
+    }
+
+    fn backup_path(&self, number: u32) -> PathBuf {
+        let mut name = self.persistence_path.as_os_str().to_owned();
+        name.push(BACKUP_SUFFIX);
+        if number > 0 {
+            name.push(format!(".{number}"));
+        }
+        PathBuf::from(name)
+    }
+
+    /// Copies the history file to the first free backup name.
+    fn back_up(&self) -> io::Result<PathBuf> {
+        let to = (0..MAX_BACKUPS)
+            .map(|n| self.backup_path(n))
+            .find(|path| !path.exists())
+            .unwrap_or_else(|| self.backup_path(MAX_BACKUPS - 1));
+        let mut from = fs::File::open(&self.persistence_path)?;
+        image_store::write_private(&to, |file| io::copy(&mut from, file).map(|_| ()))?;
+        Ok(to)
+    }
+
+    /// Deletes backups of at least this age.
+    fn remove_old_backups(&self, age: Duration) {
+        for path in (0..MAX_BACKUPS).map(|n| self.backup_path(n)) {
+            let old = fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .is_ok_and(|at| at.elapsed().is_ok_and(|elapsed| elapsed >= age));
+            if old {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+
+    /// Writes the history file in one step, then deletes the pictures it no longer refers to.
+    pub fn save_history(&mut self) {
+        if self.read_only {
+            eprintln!("Not saving: the history file could not be read at start");
+            return;
+        }
+        if let Some(parent) = self.persistence_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        // Writing through a symlink keeps the link.
+        let path = fs::canonicalize(&self.persistence_path)
+            .unwrap_or_else(|_| self.persistence_path.clone());
+        let written = image_store::write_private(&path, |file| {
+            serde_json::to_writer_pretty(&mut *file, &self.history)?;
+            file.flush()
+        });
+        if let Err(e) = written {
+            eprintln!("Failed to save history: {}", e);
+            return;
+        }
+        let now = self.referenced_files();
+        for gone in self.saved_files.difference(&now) {
+            self.images.remove(gone);
+        }
+        self.saved_files = now;
     }
 
     // --- Monitoring / Reading ---
@@ -410,23 +649,53 @@ impl ClipboardManager {
         Some(item)
     }
 
-    /// Adds an image to the history unless it is the one just pasted or already the newest.
+    /// Adds an image to the history unless it is the one just pasted or already the newest. The
+    /// picture goes into a file; one over the size limit is stored scaled down.
     pub fn add_image(&mut self, image_data: ImageData<'_>, hash: u64) -> Option<ClipboardItem> {
         let source = self.next_source.take();
         if self.should_skip_image(hash) {
             return None;
         }
 
-        let (base64_image, thumb, has_alpha) = self.convert_image_to_base64(&image_data)?;
+        let (width, height) = (image_data.width as u32, image_data.height as u32);
+        // Takes the pixels over without copying them (None if the size does not match).
+        let rgba = image::RgbaImage::from_raw(width, height, image_data.bytes.into_owned())?;
+        let id = Uuid::new_v4().to_string();
+        let name = image_store::picture_name(&id);
+        let saved = self
+            .images
+            .save_picture(&name, &rgba, self.max_image_bytes)
+            .map_err(|e| eprintln!("[images] {e}"))
+            .ok()?;
 
-        let mut item = ClipboardItem::new_image(
-            base64_image,
-            image_data.width as u32,
-            image_data.height as u32,
-            hash,
-            thumb,
-            has_alpha,
-        );
+        // A scaled picture is what a paste will write: its hash is the one to recognise.
+        let (stored, hash, shrunk_from) = match &saved.scaled {
+            Some(small) => (
+                small,
+                calculate_hash(&small.as_raw().as_slice()),
+                Some([width, height]),
+            ),
+            None => (&rgba, hash, None),
+        };
+        let thumb_file = crate::thumbnail::thumbnail(stored).and_then(|png| {
+            let name = image_store::thumb_name(&id);
+            self.images.write(&name, &png).ok().map(|()| name)
+        });
+        let content = ClipboardContent::Image {
+            base64: String::new(),
+            width: saved.width,
+            height: saved.height,
+            file: Some(name),
+            thumb: None,
+            thumb_file,
+            has_alpha: crate::thumbnail::has_alpha(stored.as_raw()),
+            shrunk_from,
+        };
+        // The hash is kept in the preview string: it persists across sessions without a field
+        // of its own, as older history files have it.
+        let preview = format!("Image ({}x{}) #{}", saved.width, saved.height, hash);
+        let mut item = ClipboardItem::create(content, preview);
+        item.id = id;
         item.source = source;
 
         self.insert_item(item.clone());
@@ -508,27 +777,6 @@ impl ClipboardManager {
         }
     }
 
-    /// The picture as a base64 PNG, its thumbnail (thumbnail.rs) and whether it has
-    /// transparency.
-    fn convert_image_to_base64(
-        &self,
-        image_data: &ImageData<'_>,
-    ) -> Option<(String, Option<String>, bool)> {
-        let rgba = image::RgbaImage::from_raw(
-            image_data.width as u32,
-            image_data.height as u32,
-            image_data.bytes.to_vec(),
-        )?; // Returns None if dimensions don't match bytes
-        let thumb = crate::thumbnail::thumbnail(&rgba);
-        let has_alpha = crate::thumbnail::has_alpha(rgba.as_raw());
-
-        let mut buffer = Cursor::new(Vec::new());
-        DynamicImage::ImageRgba8(rgba)
-            .write_to(&mut buffer, ImageFormat::Png)
-            .ok()?;
-        Some((BASE64.encode(buffer.get_ref()), thumb, has_alpha))
-    }
-
     fn insert_item(&mut self, item: ClipboardItem) {
         // Insert after pinned items (first non-pinned slot)
         // If all items are pinned, insert at the end to preserve pinned ordering
@@ -541,6 +789,7 @@ impl ClipboardManager {
 
         // Trim history
         self.enforce_history_limit();
+        self.enforce_image_budget();
         self.save_history();
     }
 
@@ -559,6 +808,30 @@ impl ClipboardManager {
         self.history.len() != before
     }
 
+    /// Keeps the pictures of unpinned items within their total: the newest one always stays,
+    /// older ones that do not fit leave the history.
+    fn enforce_image_budget(&mut self) {
+        let images = &self.images;
+        let budget = self.max_unpinned_bytes;
+        let mut used = 0u64;
+        let mut kept = false;
+        self.history.retain(|item| {
+            if item.pinned {
+                return true;
+            }
+            let size: u64 = item.files().map(|name| images.size(name)).sum();
+            if size == 0 {
+                return true;
+            }
+            if kept && used + size > budget {
+                return false;
+            }
+            used += size;
+            kept = true;
+            true
+        });
+    }
+
     // --- Accessors ---
 
     /// All items, pinned first, each group newest first.
@@ -566,41 +839,71 @@ impl ClipboardManager {
         self.history.clone()
     }
 
+    /// The picture of an image item.
+    pub fn image_png(&self, item: &ClipboardItem) -> Result<Png, String> {
+        let ClipboardContent::Image { base64, file, .. } = &item.content else {
+            return Err("that item is not a picture".to_string());
+        };
+        if let Some(name) = file {
+            return self
+                .images
+                .path(name)
+                .filter(|path| path.is_file())
+                .map(Png::File)
+                .ok_or_else(|| "the picture's file is missing".to_string());
+        }
+        image_store::decode_base64(base64)
+            .map(|bytes| Png::Bytes(bytes.into()))
+            .ok_or_else(|| "the picture cannot be read".to_string())
+    }
+
     /// Image items with no thumbnail yet (history files from before B43, and small pictures,
-    /// which never get one): their id and base64 PNG, for [`crate::thumbnail::for_stored`] off
-    /// the UI thread.
-    pub fn images_without_thumbs(&self) -> Vec<(String, String)> {
+    /// which never get one): their id and picture, for [`crate::thumbnail::for_stored`] off the
+    /// UI thread.
+    pub fn images_without_thumbs(&self) -> Vec<(String, Png)> {
         self.history
             .iter()
-            .filter_map(|item| match &item.content {
-                ClipboardContent::Image {
-                    base64,
-                    thumb: None,
-                    ..
-                } => Some((item.id.clone(), base64.clone())),
-                _ => None,
+            .filter(|item| {
+                matches!(
+                    &item.content,
+                    ClipboardContent::Image {
+                        thumb: None,
+                        thumb_file: None,
+                        ..
+                    }
+                )
             })
+            .filter_map(|item| Some((item.id.clone(), self.image_png(item).ok()?)))
             .collect()
     }
 
     /// Stores what [`crate::thumbnail::for_stored`] found for an image item. Returns whether
     /// anything changed (then save and tell the list).
-    pub fn set_thumb(&mut self, id: &str, new_thumb: Option<String>, alpha: bool) -> bool {
+    pub fn set_thumb(&mut self, id: &str, small: Option<Vec<u8>>, alpha: bool) -> bool {
         let Some(item) = self.history.iter_mut().find(|item| item.id == id) else {
             return false;
         };
         let ClipboardContent::Image {
-            thumb, has_alpha, ..
+            file,
+            thumb_file,
+            has_alpha,
+            ..
         } = &mut item.content
         else {
             return false;
         };
-        if *thumb == new_thumb && *has_alpha == alpha {
-            return false;
-        }
-        *thumb = new_thumb;
+        let mut changed = *has_alpha != alpha;
         *has_alpha = alpha;
-        true
+        // Only a picture in the store gets a thumbnail file, named after it.
+        let stem = file.as_deref().and_then(|name| name.strip_suffix(".png"));
+        if let (Some(small), Some(stem), None) = (small, stem, thumb_file.as_ref()) {
+            let name = image_store::thumb_name(stem);
+            if self.images.write(&name, &small).is_ok() {
+                *thumb_file = Some(name);
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Records which device an item came from (clipsync said so after the item was added).
@@ -621,10 +924,11 @@ impl ClipboardManager {
         self.history.iter().find(|item| item.id == id)
     }
 
-    /// Removes every item that is not pinned.
+    /// Removes every item that is not pinned, and the backup of an older history.
     pub fn clear(&mut self) {
         self.history.retain(|item| item.pinned);
         self.save_history();
+        self.remove_old_backups(Duration::ZERO);
     }
 
     /// Removes the item with this id.
@@ -751,6 +1055,12 @@ impl ClipboardManager {
         self.last_pasted_text = None;
     }
 
+    /// The watcher knows the clipboard holds the image Win11Clip wrote and does not read it: the
+    /// mark left for that read is used up, so a later copy of the same picture counts.
+    pub fn forget_pasted_image(&mut self) {
+        self.last_pasted_image_hash = None;
+    }
+
     /// Puts a pick (emoji, symbol, kaomoji) on the CLIPBOARD selection only. Unlike
     /// [`Self::set_text_robust`] it leaves the PRIMARY selection (what is selected, for
     /// middle-click) alone: a pick is only on its way to the target, it is not a copy.
@@ -793,36 +1103,16 @@ impl ClipboardManager {
                 // Set HTML with plain text as fallback - this preserves formatting
                 self.set_html_robust(html, plain)?;
             }
-            ClipboardContent::Image {
-                base64,
-                width,
-                height,
-                ..
-            } => {
-                self.set_image_robust(base64, *width, *height)?;
+            ClipboardContent::Image { .. } => {
+                let written = self
+                    .image_png(item)
+                    .and_then(|png| crate::clipboard_image::set_png(&png));
+                if let Err(e) = written {
+                    self.forget_pasted_image();
+                    return Err(e);
+                }
             }
         }
-        Ok(())
-    }
-
-    fn set_image_robust(&self, base64_str: &str, width: u32, height: u32) -> Result<(), String> {
-        let bytes = BASE64
-            .decode(base64_str)
-            .map_err(|e| format!("Base64 decode failed: {}", e))?;
-
-        let mut clipboard = get_system_clipboard()?;
-        let img =
-            image::load_from_memory(&bytes).map_err(|e| format!("Image load failed: {}", e))?;
-        let rgba = img.to_rgba8();
-        let expected_bytes = rgba.into_raw();
-
-        let image_data = ImageData {
-            width: width as usize,
-            height: height as usize,
-            bytes: expected_bytes.into(),
-        };
-
-        clipboard.set_image(image_data).map_err(|e| e.to_string())?;
         Ok(())
     }
 

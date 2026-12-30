@@ -31,6 +31,9 @@ tauri-plugin-shell = "~2.3.5"
 
 # Clipboard Management - wayland-data-control for native Wayland support
 arboard = { version = "3.4", features = ["image-data", "wayland-data-control"] }
+# Only to ask whether arboard will write through the data-control protocol (clipboard_image.rs);
+# the same crate arboard uses.
+wl-clipboard-rs = "0.9"
 
 # Async Runtime
 tokio = { version = "1.52.2", features = ["full"] }
@@ -62,7 +65,7 @@ whoami = "2.1.2"
 percent-encoding = "2.3"
 
 # X11 Simulation for paste injection
-x11rb = { version = "0.14", features = ["allow-unsafe-code", "xtest"] }
+x11rb = { version = "0.14", features = ["allow-unsafe-code", "xfixes", "xtest"] }
 libc = "0.2"
 gtk = "0.18"
 # D-Bus for XDG Desktop Portal (theme detection for COSMIC and other DEs)

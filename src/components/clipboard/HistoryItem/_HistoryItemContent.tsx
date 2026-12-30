@@ -122,6 +122,7 @@ export function ImageContent({
         src={src}
         alt={`Image, ${width} × ${height}`}
         draggable={false}
+        decoding="async"
         className={clsx(
           'absolute inset-0 m-auto',
           g.pixelated ? '[image-rendering:pixelated]' : 'h-full w-full',

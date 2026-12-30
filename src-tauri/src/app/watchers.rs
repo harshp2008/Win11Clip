@@ -2,6 +2,7 @@
 //! the clipsync status feed.
 
 use crate::*;
+use win11clip_lib::clipboard_formats;
 
 /// Makes the thumbnails that items from before B43 lack (thumbnail.rs), one item at a time with
 /// the history unlocked meanwhile, then saves and tells the list once.
@@ -16,8 +17,11 @@ pub(crate) fn start_thumbnail_backfill(
         }
         let started = std::time::Instant::now();
         let mut changed = 0;
-        for (id, base64) in todo {
-            let Some((thumb, alpha)) = win11clip_lib::thumbnail::for_stored(&base64) else {
+        for (id, png) in todo {
+            let Ok(bytes) = png.bytes() else {
+                continue;
+            };
+            let Some((thumb, alpha)) = win11clip_lib::thumbnail::for_stored(&bytes) else {
                 continue;
             };
             if clipboard_manager.lock().set_thumb(&id, thumb, alpha) {
@@ -25,7 +29,7 @@ pub(crate) fn start_thumbnail_backfill(
             }
         }
         if changed > 0 {
-            let manager = clipboard_manager.lock();
+            let mut manager = clipboard_manager.lock();
             manager.save_history();
             let _ = app.emit("history-sync", &manager.get_history());
             println!(
@@ -99,6 +103,8 @@ pub(crate) fn start_clipboard_watcher(
     std::thread::spawn(move || {
         let mut last_text_hash: Option<u64> = None;
         let mut last_image_hash: Option<u64> = None;
+        // The clipboard owner the picture was last read from.
+        let mut image_read_at: Option<u64> = None;
         let mut cleanup_counter = 0;
 
         loop {
@@ -119,8 +125,17 @@ pub(crate) fn start_clipboard_watcher(
                 }
             }
 
+            // Only what the owner offers is asked for (clipboard_formats.rs): asking `xclip`
+            // for text while it holds a large picture leaves it answering nobody
+            // (Win11Clip B60).
+            // Asked first: a change during the reads below is then seen on the next turn.
+            let change = clipboard_formats::change_count();
+            let formats = clipboard_formats::offered();
+
             // Text
-            if let Ok(text) = manager.get_current_text() {
+            if let Some(Ok(text)) =
+                clipboard_formats::may_have(formats, |f| f.text).then(|| manager.get_current_text())
+            {
                 if !text.is_empty() {
                     let text_hash = win11clip_lib::clipboard_manager::calculate_hash(&text);
 
@@ -147,8 +162,18 @@ pub(crate) fn start_clipboard_watcher(
                 }
             }
 
-            // Image
-            if let Ok(Some((image_data, hash))) = manager.get_current_image() {
+            // Image. Not read while the clipboard holds the large picture Win11Clip offers
+            // (x11_image.rs): it is known, and reading it twice a second would take it all
+            // through the X server each time.
+            if win11clip_lib::x11_image::offered().is_some() {
+                manager.forget_pasted_image();
+            } else if change.is_some() && change == image_read_at {
+                // Read already, and nothing was copied since.
+            } else if let Some(Ok(Some((image_data, hash)))) =
+                clipboard_formats::may_have(formats, |f| f.image)
+                    .then(|| manager.get_current_image())
+            {
+                image_read_at = change;
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
