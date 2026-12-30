@@ -20,11 +20,29 @@ pub(crate) fn dismiss_clipsync_pending(app: AppHandle, state: State<'_, AppState
 }
 
 /// "Send to devices": puts the item on the clipboard and asks clipsync to send it.
-/// Returns clipsync's answer, such as `sent`.
+/// Never fails: every result, clipsync's answer or an error on the way, comes back in plain
+/// words with a state for the row's icon ([`send_outcome::describe`]).
 #[tauri::command]
 pub(crate) async fn send_item_to_devices(
     app: AppHandle,
     state: State<'_, AppState>,
+    id: String,
+) -> Result<SendOutcome, String> {
+    let result = send_item(&app, &state, id).await;
+    println!("[clipsync] send to devices: {result:?}");
+    let view = state.clipsync_feed.lock().view();
+    let outcome = send_outcome::describe(&result, &view);
+    println!(
+        "[clipsync] send to devices, shown: {:?} {}",
+        outcome.state, outcome.text
+    );
+    Ok(outcome)
+}
+
+/// [`send_item_to_devices`]'s work: clipsync's answer (`sent`), or why nothing was sent.
+async fn send_item(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
     id: String,
 ) -> Result<String, String> {
     let _paste_guard = state.paste_gate.lock().await;
@@ -41,7 +59,8 @@ pub(crate) async fn send_item_to_devices(
         ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
     };
     let manager = state.clipboard_manager.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
         clipsync_notify::send_again_now(&socket, pending, || {
             let mut manager = manager.lock();
             manager
@@ -52,9 +71,7 @@ pub(crate) async fn send_item_to_devices(
         })
     })
     .await
-    .map_err(|e| e.to_string())?;
-    println!("[clipsync] send to devices: {result:?}");
-    result
+    .map_err(|e| e.to_string())?
 }
 
 /// The whole clipboard history, pinned items included, newest first.
