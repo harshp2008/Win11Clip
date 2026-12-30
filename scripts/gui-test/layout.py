@@ -169,16 +169,21 @@ def menu_near_bottom(f: Flow, theme):
     box, side, size = menu_place(f, theme, "right-click", right_click)
     check_menu(f, theme, "right-click at the bottom right", box, side, size)
 
-    # The "..." of a row near the bottom: hover it, find its button (it shows on hover).
-    f.s.move(*f.at(150, h - 60))
-    time.sleep(0.5)
-    hovered = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover-bottom")
+    # The "..." of a row near the bottom: hover it, find its button (it shows on hover). A few
+    # heights, as one may fall in the gap between two rows (the popup is 400 high since round 3).
     f.s.move(*f.at(300, 43))
     time.sleep(0.5)
     plain = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-plain")
     # The button is the strongest change in the right column of the hovered row.
     column = (w - 60, 90, w - 4, h - 20)
-    icon = changed_box(plain.crop(column), hovered.crop(column), 90)
+    icon, hover_y = None, None
+    for hover_y in (h - 60, h - 75, h - 45, h - 90):
+        f.s.move(*f.at(150, hover_y))
+        time.sleep(0.5)
+        hovered = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover-bottom")
+        icon = changed_box(plain.crop(column), hovered.crop(column), 90)
+        if icon is not None:
+            break
     if icon is None:
         f.check(f"{theme}: found the bottom row's '...' button", False, "no icon")
         return
@@ -186,7 +191,7 @@ def menu_near_bottom(f: Flow, theme):
     by = column[1] + (icon[1] + icon[3]) // 2
 
     def more_button():
-        f.s.move(*f.at(150, h - 60))
+        f.s.move(*f.at(150, hover_y))
         time.sleep(0.4)
         f.click_popup(bx, by)
     box, side, size = menu_place(f, theme, "more-button", more_button)
