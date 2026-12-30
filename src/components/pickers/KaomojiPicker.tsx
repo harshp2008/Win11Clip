@@ -128,7 +128,10 @@ export function KaomojiPicker({
     >
       {/* Grid Area: the scroll box is the first child of its host (OverlayScrollbar). */}
       <div ref={scrollHostRef} className="relative h-full">
-        <div ref={containerRef} className="h-full overflow-y-scroll py-3 px-[16px] scrollbar-overlay">
+        <div
+          ref={containerRef}
+          className="h-full overflow-y-scroll py-3 px-[16px] scrollbar-overlay"
+        >
           <div
             ref={gridContainerRef}
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"
