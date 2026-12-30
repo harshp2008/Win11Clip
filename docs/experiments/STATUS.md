@@ -74,7 +74,8 @@ other things.
       are files (`images/`), not base64 in memory and `history.json` (B59); pictures over 16 MB
       reach the clipboard (B23); only offered formats are read, and a picture once per copy
       (B60); a failed paste says why (B61); the history is written atomically and a damaged one
-      is kept (B62); the Super+V helper no longer loads it (B63). Record:
+      is kept (B62); the Super+V helper no longer loads it (B63). With 40 MB and 10 MB pictures
+      the peak (PSS, whole process tree) went from 2115 MB to 475 MB. Record:
       [2026-12-31-big-images.md](2026-12-31-big-images.md)
 
 ## TO-DO
@@ -107,8 +108,9 @@ other things.
 - [ ] Keep formatting when pasting rich text
 - [ ] Text over about 16 MB still cannot be written to the clipboard on X11 and GNOME (arboard;
       the own INCR owner of `x11_image.rs` could serve text too)
-- [ ] The first full `flows.py` run of 31 Dec failed `emoji_multi`, the second `tab_first_frame`;
-      each passed alone (3 of 3, 4 of 4 on both builds): find why they are intermittent
+- [ ] Intermittent GUI scenarios: of three full `flows.py` runs on 31 Dec, one failed
+      `emoji_multi`, one `tab_first_frame`, the third passed 44 of 44; each of the two passed
+      alone (3 of 3; 4 of 4, also on the base build)
 - [ ] Run `cargo test` and the GUI harness in CI
 
 ## BUGS
@@ -118,7 +120,7 @@ other things.
 | B20 | partly fixed | "Paste does not paste". Terminal case fixed; no failure reproduced in GUI apps |
 | B21 | fixed in `d58d33c` | Win11Clip's re-set of an old item looks like a new copy to clipsync |
 | B22 | open | Rich text loses formatting after paste (only `text/plain` survives) |
-| B23 | fixed in `3620858`, `687c960` | Images over about 16 MB silently never reached the clipboard: arboard writes in one X request. Now an own selection owner with INCR |
+| B23 | fixed in `3620858`, `687c960`, not installed | Images over about 16 MB silently never reached the clipboard: arboard writes in one X request. Now an own selection owner with INCR |
 | B24 | fixed in `ef49934` | Target window never saved on the Super+V path |
 | B25 | fixed by B24 | Emoji, symbol and kaomoji cannot paste into terminals |
 | B26 | open | `scripts/deploy-extension.sh` (was `deploy_extension.sh` at the root) copies to a different path than the one in use |
