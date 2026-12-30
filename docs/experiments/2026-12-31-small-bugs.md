@@ -5,7 +5,7 @@ Work queue item `win11clip-small-bugs`, attempt 1.
 | | |
 |---|---|
 | Date | 2026-12-31 |
-| Time (IST) | 01:49 to (see the end) |
+| Time (IST) | 01:49 to 02:35 |
 | Model | Claude Sonnet 5.6 (`claude-sonnet-5-6`) |
 | Laptop | main laptop, hostname `harsh` |
 | CPU | Intel Core Ultra 7 155H, 16 cores / 22 threads (`lscpu`) |
@@ -29,6 +29,7 @@ timing or memory measurement.
 - [x] B27: the Adaptive Dock test is hermetic
 - [x] B22: "Keep formatting when pasting", on by default, proven headless
 - [x] CI: a Test job; pull requests are checked whatever their base
+- [x] B64, found here: squashed switches in Settings
 - [x] README, ARCHITECTURE, GUI test page, release notes, STATUS
 
 ## To do
@@ -45,6 +46,7 @@ timing or memory measurement.
 | B25 | already fixed (with B24, PR #19) | Emoji, symbol and kaomoji could not paste into terminals |
 | B26 | fixed `86066be` | The deploy script copied to `/usr/share`; GNOME loads the copy under `~/.local/share` |
 | B27 | fixed `ccdc7e0` | `test_is_adaptive_dock_installed` passed only with Adaptive Dock installed |
+| B64 | fixed `2c9f264` (found here) | Settings switches next to a long description were squashed, the knob outside the track |
 
 ### B24 and B25
 
@@ -80,6 +82,23 @@ The build without the handle was a temporary edit of `main.rs`, undone before an
 A harness bug of this run's own, found and fixed before commit: the target's `.html` file
 outlived its scenario, so `rich_paste_plain` failed on the file `rich_paste` had left.
 
+### B64 and the live switch
+
+A screenshot of the Settings window in the nested shell (taken to find the new switch) showed the
+"Show clipsync activity" and "Keep the picker open" switches squashed: `Switch` could shrink in
+its flex row. `shrink-0` fixes it, checked by a second screenshot; there is no automated check of
+the Settings window's layout.
+
+The GUI scenario `formatting_switch` clicks the new switch in that window and pastes without a
+restart: the setting is saved off and no HTML is offered.
+
+## Found on the way in CI
+
+The first CI run failed in the new Test job: the other jobs use Node 20, and the frontend unit
+tests import `.ts` files, which needs Node 22.18 or newer. The Test job uses Node 24 (`a266b7b`).
+Lint, build and audit passed on the whole stack at the first try, although no stacked pull request
+had run them before.
+
 ## Choices, and how to undo each
 
 | Choice | Why | Undo |
@@ -92,18 +111,20 @@ outlived its scenario, so `rich_paste_plain` failed on the file `rich_paste` had
 | CI: a separate Test job, not more steps in Lint | Runs beside the lint and has its own cargo cache; skipped for documentation-only changes | Delete the job |
 | CI: pull requests run whatever their base | With the `master`/`main` filter no stacked pull request was ever checked | Put `branches: [master, main]` back under `pull_request` |
 | CI: `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_INCREMENTAL=0` in the Test job | Quicker build, smaller cache | Remove the `env` block |
+| CI: Node 24 in the Test job only; the others stay on 20 | The unit tests need 22.18 or newer; changing the build was not asked for | Set `node-version` back (the unit tests then fail) |
+| B64: `shrink-0` on the `Switch` component | Fixes every switch at once, also in the Setup Wizard | Revert `2c9f264` |
 | CI: of the shell tests only the new deploy test runs | The item asked for cargo and JavaScript tests | Add more steps |
 
 ## Tests
 
 | Suite | Base (`da4da24`, from the big-images record) | This branch |
 |---|---|---|
-| `scripts/cargo-test-sandboxed.sh` | 254 passed, 1 failed (B27), 1 ignored | FINAL_RUST |
-| `npm run test:unit` | | FINAL_JS |
+| `scripts/cargo-test-sandboxed.sh` | 254 passed, 1 failed (B27), 1 ignored | **261 passed, 0 failed, 1 ignored** (live clipsync) |
+| `npm run test:unit` | | 34 passed |
 | `scripts/test-deploy-extension.sh` | did not exist | 16 passed |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `npm run lint` | | clean |
-| `scripts/gui-test/run.sh flows.py` | 44 passed of 44 | FINAL_GUI |
-| CI on PR #27 | never ran on stacked PRs | FINAL_CI |
+| `scripts/gui-test/run.sh flows.py` | 44 passed of 44 | **47 passed of 47** (416 s; load 2.0 to 2.2, 13 `claude` processes) |
+| CI on PR #27 at `f1eb69a` | never ran on stacked PRs | 5 of 5 jobs pass; Test 2 min 48 s with a cold cargo cache, 1 min 37 s with a warm one |
 
 ## Live check for Harsh (B22)
 
@@ -118,6 +139,10 @@ After installing a build with this branch (`scripts/install-test-build.sh`):
 
 Do not merge PR #27, or after a merge `git revert -m 1 <merge commit>`. No data format changed:
 an older build ignores the new settings key.
+
+## NEEDS_HARSH
+
+- The B22 live check above. Nothing else waits on a decision.
 
 ## Tracker entry
 
