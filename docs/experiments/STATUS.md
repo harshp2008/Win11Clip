@@ -165,3 +165,4 @@ other things.
 | B61 | fixed in `1e4ce71`, not installed | A paste from the popup that failed did nothing and said nothing |
 | B62 | fixed in `687c960`, not installed | `history.json` was rewritten in place, and a damaged one was overwritten by an empty history |
 | B63 | fixed in `687c960`, not installed | The second instance that Super+V starts read and parsed the whole history |
+| B64 | fixed on `fix/small-bugs-ci`, not installed | Settings switches next to a long description were squashed, the knob outside the track |
