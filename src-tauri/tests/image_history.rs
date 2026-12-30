@@ -275,6 +275,23 @@ fn orphans_are_swept_at_load_and_other_files_left() {
 }
 
 #[test]
+fn a_history_moved_away_for_a_start_keeps_its_pictures() {
+    let dir = TempDir::new("moved");
+    let mut manager = ClipboardManager::new(dir.history(), 50);
+    let item = add(&mut manager, &noise(40, 40, 1)).unwrap();
+    drop(manager);
+    let aside = dir.0.join("aside.json");
+    std::fs::rename(dir.history(), &aside).unwrap();
+
+    drop(ClipboardManager::new(dir.history(), 50));
+    std::fs::rename(&aside, dir.history()).unwrap();
+    let manager = ClipboardManager::new(dir.history(), 50);
+
+    assert_eq!(manager.get_history().len(), 1);
+    assert_eq!(dir.image_files(), [format!("{}.png", item.id)]);
+}
+
+#[test]
 fn an_unloaded_manager_touches_nothing() {
     let dir = TempDir::new("unloaded");
     let (_, _, old) = write_old(&dir);

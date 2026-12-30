@@ -306,10 +306,9 @@ impl ClipboardManager {
 
         let content = match fs::read_to_string(&self.persistence_path) {
             Ok(content) => content,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                self.images.sweep(&HashSet::new());
-                return;
-            }
+            // No sweep: without a history nothing says which pictures are orphans, and one
+            // that was moved aside can still be put back.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return,
             Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                 eprintln!("Failed to read history file: {}", e);
                 self.set_aside_unreadable();
