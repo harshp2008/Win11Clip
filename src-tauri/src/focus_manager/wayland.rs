@@ -125,12 +125,57 @@ pub(super) fn wc_call_list() -> Result<Vec<WcWindow>, String> {
     parse_window_list(&String::from_utf8_lossy(&output.stdout))
 }
 
+/// The first string of a printed GLib variant (what `gdbus call` prints), its escapes undone.
+///
+/// GLib quotes a string with `'` unless it holds a `'` (a window title such as "Assassin's
+/// Creed"): then with `"`, and every `"` inside becomes `\"` (Win11Clip B51: such a reply was not
+/// valid JSON, so the window list could not be read and keep-open pastes fell back).
+pub(super) fn gvariant_string(raw: &str) -> Option<String> {
+    let mut chars = raw.chars();
+    let quote = chars.find(|c| *c == '\'' || *c == '"')?;
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        if c == quote {
+            return Some(out);
+        }
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next()? {
+            'a' => out.push('\u{7}'),
+            'b' => out.push('\u{8}'),
+            'f' => out.push('\u{c}'),
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            'v' => out.push('\u{b}'),
+            'u' => out.push(hex_char(&mut chars, 4)?),
+            'U' => out.push(hex_char(&mut chars, 8)?),
+            other => out.push(other), // \\ \' \"
+        }
+    }
+    None
+}
+
+fn hex_char(chars: &mut std::str::Chars<'_>, digits: usize) -> Option<char> {
+    let hex: String = chars.take(digits).collect();
+    char::from_u32(u32::from_str_radix(&hex, 16).ok()?)
+}
+
 /// Parses window-calls' `List` answer, a GLib variant around a JSON array:
-/// `('[{"id":123,...}]',)`.
+/// `('[{"id":123,...}]',)`, or `("[{\"id\":123,...}]",)` when a title holds a `'`.
 pub(super) fn parse_window_list(raw: &str) -> Result<Vec<WcWindow>, String> {
-    let start = raw.find('[').ok_or("No '[' in List response")?;
-    let end = raw.rfind(']').ok_or("No ']' in List response")?;
-    let json = &raw[start..=end];
+    let decoded = gvariant_string(raw).filter(|s| s.trim_start().starts_with('['));
+    let json = match &decoded {
+        Some(json) => json.as_str(),
+        None => {
+            // Not a printed variant (a test shim's answer): the array as it stands.
+            let start = raw.find('[').ok_or("No '[' in List response")?;
+            let end = raw.rfind(']').ok_or("No ']' in List response")?;
+            &raw[start..=end]
+        }
+    };
 
     // Window by window: one the app cannot read is skipped, it does not hide the others.
     let entries = serde_json::from_str::<Vec<serde_json::Value>>(json)
@@ -500,6 +545,40 @@ mod is_clipboard_tests {
         assert_eq!(classless.wm_class, "");
         assert_eq!(classless.title, "");
         assert!(!classless.is_clipboard());
+    }
+
+    /// Harsh's desktop on 2026-12-30: a Steam game's title had an apostrophe, so gdbus printed
+    /// the list with double quotes and `\"` (B51). Every window must still be read.
+    const LIST_WITH_AN_APOSTROPHE: &str = r#"("[{\"in_current_workspace\":true,\"wm_class\":\"steam_app_289650\",\"title\":\"Assassin's Creed® Unity\",\"pid\":10,\"id\":11,\"focus\":false},{\"wm_class\":\"io.github.harshp2008.win11clip\",\"title\":\"Win11Clip\",\"pid\":20,\"id\":21,\"focus\":true},{\"wm_class\":\"gedit\",\"title\":\"C:\\\\path \\\"q\\\" \\u00e9\",\"pid\":30,\"id\":31,\"focus\":false}]",)"#;
+
+    #[test]
+    fn a_title_with_an_apostrophe_does_not_hide_the_list() {
+        let windows = super::parse_window_list(LIST_WITH_AN_APOSTROPHE)
+            .expect("the double-quoted list parses");
+        assert_eq!(windows.len(), 3);
+        assert_eq!(windows[0].title, "Assassin's Creed® Unity");
+        assert!(windows[1].is_clipboard() && windows[1].focus);
+        // JSON escapes inside a title survive the variant's own escaping.
+        assert_eq!(windows[2].title, "C:\\path \"q\" é");
+    }
+
+    #[test]
+    fn gvariant_strings_in_both_quotes() {
+        assert_eq!(super::gvariant_string("('a b',)").as_deref(), Some("a b"));
+        assert_eq!(
+            super::gvariant_string(r#"("it's",)"#).as_deref(),
+            Some("it's")
+        );
+        assert_eq!(
+            super::gvariant_string(r#"('say \'hi\'',)"#).as_deref(),
+            Some("say 'hi'")
+        );
+        assert_eq!(
+            super::gvariant_string(r#"("\"x\" \\ \t \u00e9",)"#).as_deref(),
+            Some("\"x\" \\ \t é")
+        );
+        assert_eq!(super::gvariant_string("(uint32 5,)"), None);
+        assert_eq!(super::gvariant_string("('never closed"), None);
     }
 
     #[test]
