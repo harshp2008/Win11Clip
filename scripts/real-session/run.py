@@ -181,7 +181,8 @@ class Input:
             e.EV_ABS: [(e.ABS_X, AbsInfo(0, 0, self.range, 0, 0, 0)),
                        (e.ABS_Y, AbsInfo(0, 0, self.range, 0, 0, 0))],
         }, name="w11c-rstest-pointer")
-        self.keyboard = UInput({e.EV_KEY: [e.KEY_ESC, e.KEY_LEFTSHIFT, e.KEY_F10, e.KEY_DOWN]},
+        self.keyboard = UInput({e.EV_KEY: [e.KEY_ESC, e.KEY_LEFTSHIFT, e.KEY_F10, e.KEY_DOWN,
+                                           e.KEY_LEFTCTRL]},
                                name="w11c-rstest-keyboard")
         time.sleep(1.0)  # the compositor picks the devices up
 
@@ -207,6 +208,10 @@ class Input:
             self.keyboard.syn()
             time.sleep(0.02)
 
+    def hold(self, code, down=True):
+        self.keyboard.write(self.e.EV_KEY, code, 1 if down else 0)
+        self.keyboard.syn()
+
     def close(self):
         self.pointer.close()
         self.keyboard.close()
@@ -226,6 +231,7 @@ class Run:
         self.own_pids = self.sandbox / "own-pids"
         self.own_pids.write_text("")
         self.input = None
+        self.extra_env = {}
         self.focused_before = None
         self.pointer_at = None
 
@@ -287,6 +293,7 @@ class Run:
             "W11C_RS_OWN_PIDS": str(self.own_pids), "LANG": os.environ.get("LANG", "C.UTF-8"),
             "USER": os.environ.get("USER", ""), "XDG_SESSION_TYPE": "wayland",
             "XDG_CURRENT_DESKTOP": os.environ.get("XDG_CURRENT_DESKTOP", "GNOME"),
+            **self.extra_env,
         }
 
     def setup(self):
@@ -570,6 +577,131 @@ class Run:
                        changed is None or changed[0] >= w - 15, changed)
             self.activate_target()
             self.stop_app()
+
+    def fake_clipsync(self):
+        """A clipsync control socket in the sandbox (never the real one): `subscribe` gets a
+        snapshot with one phone, `status` answers, `send` answers "0 sent" and is counted."""
+        import socket
+        import threading
+        path = self.sandbox / "run/fake-clipsync.sock"
+        path.unlink(missing_ok=True)
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(str(path))
+        server.listen(8)
+        self.clipsync_sends = []
+        snapshot = {"event": "snapshot", "v": 1, "time": 1,
+                    "you": {"id": "rs-laptop", "name": "Test laptop", "kind": "laptop"},
+                    "connected": True, "paused": False, "hub": None,
+                    "devices": [{"id": "rs-phone", "name": "Test phone", "kind": "phone", "color": 2,
+                                 "online": True, "send": True},
+                                {"id": "rs-laptop", "name": "Test laptop", "kind": "laptop", "color": 0,
+                                 "online": True, "self": True}],
+                    "rules": {"paused": False, "send_to": {}, "receive_from": {}}}
+        keep = []
+
+        def serve():
+            while True:
+                try:
+                    conn, _ = server.accept()
+                except OSError:
+                    return
+                line = conn.makefile().readline().strip()
+                if line == "subscribe":
+                    conn.sendall((json.dumps(snapshot) + "\n").encode())
+                    keep.append(conn)
+                    continue
+                if line == "send":
+                    self.clipsync_sends.append(time.time())
+                conn.sendall(b'0 {"connected":true}\n' if line == "status" else b"0 sent\n")
+                conn.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        self._clipsync = (server, keep)
+        return str(path)
+
+    def stop_fake_clipsync(self):
+        server, keep = getattr(self, "_clipsync", (None, []))
+        if server:
+            server.close()
+            for conn in keep:
+                conn.close()
+            self._clipsync = None
+
+    def send(self):
+        """Send flow B on the real compositor: with clipsync (a fake socket in the sandbox),
+        holding Ctrl puts the cue on the hovered row and a click sends it, the popup stays,
+        releasing Ctrl ends it; with clipsync stopped (a dead socket) or absent, holding Ctrl
+        shows nothing and a click pastes. Pictures of the cue in dark and light."""
+        import socket
+        e = self.input.e
+        cue_line = re.compile(r"send cue: row=(-?\d+)")
+        dead = self.sandbox / "run/dead-clipsync.sock"
+        sock = socket.socket(socket.AF_UNIX)
+        sock.bind(str(dead))
+        sock.close()
+        cases = [("running", "dark"), ("running", "light"), ("stopped", "dark"), ("absent", "dark")]
+        calibrated = False
+        for clipsync, theme in cases:
+            self.stop_fake_clipsync()
+            self.clipsync_sends = []
+            self.extra_env = ({"CLIPSYNC_CONTROL_SOCKET": self.fake_clipsync()} if clipsync == "running"
+                              else {"CLIPSYNC_CONTROL_SOCKET": str(dead)} if clipsync == "stopped" else {})
+            label = f"{clipsync} ({theme})"
+            # Opaque: the real desktop behind a see-through popup would change the pictures.
+            self.start({"theme_mode": theme, "show_clipsync_activity": True,
+                        "dark_background_opacity": 1.0, "light_background_opacity": 1.0})
+            self.activate_target()
+            if not calibrated:
+                self.calibrate()
+                calibrated = True
+            self.open_tab("clipboard")
+            time.sleep(1.2)
+            x, y = self.popup_point(150, 260)  # the second row of LONG_HISTORY
+            self.input.move(x - 3, y)
+            time.sleep(0.1)
+            self.input.move(x, y)
+            time.sleep(0.5)
+            self.guard()
+            plain = self.screenshot(f"send-hovered-{clipsync}-{theme}")
+            mark = len(self.app_log())
+            self.input.hold(e.KEY_LEFTCTRL)
+            try:
+                time.sleep(0.6)
+                shown = [int(r) for r in cue_line.findall(self.app_log()[mark:]) if int(r) >= 0]
+                if clipsync == "running":
+                    self.check(f"{label}: holding Ctrl puts the cue on the hovered row", shown[-1:] == [1], shown)
+                    cue = self.screenshot(f"send-cue-{theme}")
+                    from PIL import ImageChops
+                    changed = ImageChops.difference(plain, cue).convert("L").point(
+                        lambda v: 255 if v > 40 else 0).getbbox()
+                    self.check(f"{label}: only that row changes (no layout change)",
+                               changed is not None and changed[1] >= 220 and changed[3] <= 300, changed)
+                    self.input.click()
+                    deadline = time.time() + 3
+                    while time.time() < deadline and "send notice:" not in self.app_log()[mark:]:
+                        time.sleep(0.05)
+                    log = self.app_log()[mark:]
+                    self.check(f"{label}: the click sent once", len(self.clipsync_sends) == 1, self.clipsync_sends)
+                    self.check(f"{label}: the notice names the phone", "send notice: sent Sent to Test phone" in log,
+                               log[-300:])
+                    popup = self.popup()
+                    self.check(f"{label}: the popup stays open and focused", popup is not None and popup["focus"], popup)
+                else:
+                    self.check(f"{label}: holding Ctrl shows no cue", not shown, shown)
+                    self.input.click()
+                    time.sleep(0.8)
+                    self.check(f"{label}: the click pastes (the popup hides)", self.popup() is None, self.popup())
+                    self.check(f"{label}: nothing failed in the app", "panicked" not in self.app_log(), "")
+            finally:
+                self.input.hold(e.KEY_LEFTCTRL, False)
+            if clipsync == "running":
+                time.sleep(0.4)
+                rows = cue_line.findall(self.app_log()[mark:])
+                self.check(f"{label}: releasing Ctrl hides the cue", rows[-1:] == ["-1"], rows)
+            self.activate_target()
+            self.stop_app()
+        self.stop_fake_clipsync()
+        self.extra_env = {}
 
     # the whole run --------------------------------------------------------------------------------
     def main(self, scenarios):
