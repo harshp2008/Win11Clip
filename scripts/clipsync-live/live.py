@@ -374,8 +374,17 @@ token = "{token}"
     # The phone can have it before the app has printed clipsync's answer.
     check("the app logged clipsync's answer",
           wait(lambda: 'send to devices: Ok("sent")' in log_text("app"), 3), log_text("app")[-300:])
+    # Send flow B: the popup says it in plain words, naming the real phone (send_outcome.rs).
+    check("the popup says \"Sent to Test phone\"",
+          wait(lambda: "send to devices, shown: Sent Sent to Test phone" in log_text("app"), 3),
+          log_text("app")[-300:])
     copies = [t for t in (i["content"].get("data") for i in history()) if t == "W11C-LIVE local copy"]
     check("no duplicate history item after sending", len(copies) == 1, copies)
+    # The sent item stays where it was in the list (Win11Clip B53: it moved to the top).
+    texts_after = [i["content"].get("data") for i in history()]
+    check("the sent item keeps its place in the history",
+          texts_after.index("W11C-LIVE local copy") == offset if "W11C-LIVE local copy" in texts_after else False,
+          texts_after[:4])
     time.sleep(0.5)
     screenshot(laptop_display, "live-popup-after-send")
 
