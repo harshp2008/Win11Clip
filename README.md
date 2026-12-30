@@ -30,6 +30,7 @@ Most Linux clipboard managers either fall back to centering on screen, break ent
 | **📌 Pinned Items** | Keep critical code snippets, tokens, and templates pinned permanently at the top. |
 | **🤩 Searchable Emoji Picker** | Full emoji keyboard with direct paste integration. On Wayland the emoji, symbol and kaomoji pickers stay open after a paste, so you can place several in a row, as fast as you click (Settings: "Keep the picker open"). |
 | **🖼️ Windows 11 layout** | A 360 × 400 popup like Win+V; image items show the picture across the item with its size, from a small thumbnail; a thin scrollbar that grows on hover. |
+| **🗂️ Big pictures** | Screenshots of any usual size paste, also over 16 MB; each is a file on disk, so the history takes little memory. |
 | **🔁 Works with clipsync** | Optional. With [clipsync](#-clipsync-optional) running, pastes from history are not synced as new copies, an image arriving from another device holds its place in the list, each item shows the device it came from, and any item can be sent to your devices again. |
 | **📦 Modern WebKitGTK 4.1** | Native support for Ubuntu 24.04+ (Noble Numbat), modern Fedora, and rolling distributions without legacy WebKitGTK 4.0 breakage. |
 | **🔒 Local & Private** | Zero network analytics. All clipboard history remains stored locally on your machine. |
@@ -218,7 +219,9 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 ## ⚠️ Known limits
 
 - **Rich text pastes as plain text:** the formatting of a copied rich-text item is lost on paste.
-- **Large images:** an image over about 16 MB never reaches the clipboard, and no error is shown.
+- **Very large text:** a copied text over about 16 MB cannot be put back on the clipboard on X11 or GNOME. Pictures have no such limit.
+- **Very large pictures:** a picture over 64 MB as PNG is stored scaled down (the item says from what size). Unpinned pictures take up to 512 MB of disk; the oldest go first.
+- **Without a clipboard manager** (a bare X11 session), a picture pasted from history leaves the clipboard when Win11Clip quits. GNOME keeps it.
 
 The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS.md).
 
@@ -258,7 +261,7 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (33 scenarios), and `layout.py` the row, menu, scrollbar and image row layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (44 scenarios), and `layout.py` the row, menu, scrollbar and image row layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
 - `npm run test:unit` runs the frontend's pure logic tests (`node --test`, nothing to install).
 - `scripts/real-session/run.py` tries a separate, fenced-off test instance on your real GNOME session, only while nobody uses it: [docs/testing/real-session.md](docs/testing/real-session.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
