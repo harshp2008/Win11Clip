@@ -22,14 +22,25 @@ computer, Win11Clip uses it in two ways, each with its own setting.
 - **"from Pixel".** Under the time of an item that came from another device, with the device's
   clipsync colour (purple, teal, coral, pink, crimson, brown). Stored in the history with the
   item (`source`), so it survives a restart. Local copies have none.
-- **Send to devices.** <kbd>Ctrl</kbd>+click an item, or select it (arrow keys) and press
-  <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or choose "Send to devices" in the item's "…" menu (or its
-  right-click menu). All three only while clipsync runs; without it the menu has Pin and Delete
-  only and Ctrl+click pastes like a plain click. Win11Clip checks that clipsync answers
-  (`status`), puts the item on the clipboard and asks clipsync to `send` it. It no longer runs
-  `ignore-next` first (Win11Clip B45): clipsync's `send` reads the clipboard itself, so the notice
-  was never used up and your next copy within 3 s was not synced. clipsync's answer ("sent", "paused: nothing is sent", ...) shows under the item
-  for a moment. The item moves to the top, as after a paste; nothing is pasted.
+- **Send to devices: hold Ctrl** (Send flow B, [design/send-flow-2026-12.md](design/send-flow-2026-12.md)).
+  While <kbd>Ctrl</kbd> is held, the item under the pointer (or the selected one) is outlined
+  and tinted in the accent colour and its "…" shows a send icon; a click sends it instead of
+  pasting, and letting go of Ctrl goes back to paste. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends the
+  selected item, and "Send to devices" stays in the item's "…" and right-click menu. All of it
+  only while clipsync runs: without it (not installed, stopped, or quit while the popup is
+  open) holding Ctrl shows nothing, the menu has Pin and Delete only, and Ctrl+click pastes
+  like a plain click. The footer says "Hold Ctrl to send to devices" only while clipsync runs.
+
+  Win11Clip checks that clipsync answers (`status`), puts the item on the clipboard and asks
+  clipsync to `send` it. It does not run `ignore-next` first (Win11Clip B45): clipsync's `send`
+  reads the clipboard itself, so the notice was never used up and your next copy within 3 s was
+  not synced. The item's "…" shows a spinner, then a check, a clock (clipsync is not connected:
+  it goes out after reconnecting) or a red "!"; the words go to the popup's bottom notice, over
+  the list: "Sent to Pixel and Tablet" (devices online and allowed by clipsync's send rules),
+  "Sent. No other device is online right now", "Not sent: sending is paused in clipsync", and
+  so on (`send_outcome.rs` maps every clipsync answer). No row changes height, and the item
+  stays where it is in the list (Win11Clip B53: it used to move to the top while the popup
+  stayed open); nothing is pasted.
 
 ## Emoji, symbol and kaomoji picks
 
