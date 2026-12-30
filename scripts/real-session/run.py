@@ -82,6 +82,16 @@ def card_heights(image, x=None):
             start = None
     return runs
 
+
+def spawn_at_env():
+    """spawn-at's environment: the real bus, and the desktop it checks for (a shell started
+    outside the desktop, such as a work-queue run, has neither XDG variable)."""
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=REAL_BUS)
+    env.setdefault("XDG_CURRENT_DESKTOP", "GNOME")
+    env.setdefault("XDG_SESSION_TYPE", "wayland")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    return env
+
 class Abort(Exception):
     pass
 
@@ -377,7 +387,7 @@ class Run:
     def open_tab(self, tab):
         subprocess.run([str(SPAWN_AT), "spawn", "--anchor", "cursor", "-o", "-15", "-15", "-m", "10",
                         "-c", TEST_ID, str(self.sandbox / "bin/rstest-open"), f"--{tab}"],
-                       env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=REAL_BUS), timeout=10,
+                       env=spawn_at_env(), timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.wait(lambda: (p := self.popup()) and p["focus"], 6, f"the popup on {tab}")
 
