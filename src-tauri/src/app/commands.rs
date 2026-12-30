@@ -24,11 +24,10 @@ pub(crate) fn dismiss_clipsync_pending(app: AppHandle, state: State<'_, AppState
 /// words with a state for the row's icon ([`send_outcome::describe`]).
 #[tauri::command]
 pub(crate) async fn send_item_to_devices(
-    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
 ) -> Result<SendOutcome, String> {
-    let result = send_item(&app, &state, id).await;
+    let result = send_item(&state, id).await;
     println!("[clipsync] send to devices: {result:?}");
     let view = state.clipsync_feed.lock().view();
     let outcome = send_outcome::describe(&result, &view);
@@ -40,11 +39,7 @@ pub(crate) async fn send_item_to_devices(
 }
 
 /// [`send_item_to_devices`]'s work: clipsync's answer (`sent`), or why nothing was sent.
-async fn send_item(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
-    id: String,
-) -> Result<String, String> {
+async fn send_item(state: &State<'_, AppState>, id: String) -> Result<String, String> {
     let _paste_guard = state.paste_gate.lock().await;
     let socket = clipsync_feed::socket_path().ok_or("clipsync is not running")?;
     let item = state
@@ -59,15 +54,14 @@ async fn send_item(
         ClipboardContent::Image { base64, .. } => PendingPaste::Image(base64.clone()),
     };
     let manager = state.clipboard_manager.clone();
-    let app = app.clone();
+    // The item stays where it is in the list: the popup stays open, and moving it to the top
+    // would move every row under the pointer (Send flow B; a paste hides the popup first).
     tauri::async_runtime::spawn_blocking(move || {
         clipsync_notify::send_again_now(&socket, pending, || {
-            let mut manager = manager.lock();
             manager
-                .prepare_item_for_paste(&item)
-                .map_err(|e| e.to_string())?;
-            let _ = app.emit("history-sync", &manager.get_history());
-            Ok(())
+                .lock()
+                .put_item_on_clipboard(&item)
+                .map_err(|e| e.to_string())
         })
     })
     .await

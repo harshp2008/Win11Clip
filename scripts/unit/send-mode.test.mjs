@@ -135,3 +135,17 @@ test('blur or hide forgets Ctrl, the keyup may never come', () => {
   assert.equal(clock.count, 0, 'a pending cue is cancelled too')
   assert.deepEqual(changes, [true, false])
 })
+
+test('WebKitGTK: the keyup of Ctrl says ctrlKey true, and still ends the hold', () => {
+  const { clock, tracker } = setup()
+  // GDK's state is from before the event: Ctrl's own keydown may say ctrlKey false, its keyup
+  // ctrlKey true (seen in the nested shell, 2026-12-30).
+  tracker.observe({ type: 'keydown', key: 'Control', ctrlKey: false, altKey: false, metaKey: false })
+  clock.run()
+  assert.equal(tracker.held, true, 'the keydown of Ctrl starts the hold')
+  tracker.observe({ type: 'keyup', key: 'Control', ctrlKey: true, altKey: false, metaKey: false })
+  assert.equal(tracker.held, false, 'the keyup of Ctrl ends it')
+  tracker.observe({ type: 'keydown', key: 'Control', ctrlKey: true, altKey: true, metaKey: false })
+  clock.run()
+  assert.equal(tracker.held, false, 'Ctrl pressed with Alt down: no cue')
+})

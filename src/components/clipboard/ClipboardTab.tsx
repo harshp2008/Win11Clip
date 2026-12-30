@@ -96,8 +96,12 @@ export function ClipboardTab(props: {
   )
   const cueIndex = sendHeld ? (hoveredIndex ?? focusedIndex) : -1
   useEffect(() => {
-    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1).
-    invoke('debug_log', { message: `send cue: row=${cueIndex}` }).catch(() => {})
+    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1): which row, and where it is.
+    const r = cueIndex >= 0 ? historyItemRefs.current[cueIndex]?.getBoundingClientRect() : null
+    const at = r
+      ? ` left=${Math.round(r.left)} top=${Math.round(r.top)} right=${Math.round(r.right)} bottom=${Math.round(r.bottom)}`
+      : ''
+    invoke('debug_log', { message: `send cue: row=${cueIndex}${at}` }).catch(() => {})
   }, [cueIndex])
 
   // Refs

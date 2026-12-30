@@ -769,6 +769,18 @@ impl ClipboardManager {
 
     /// Puts an item on the system clipboard for a paste (marked as pasted first).
     pub fn prepare_item_for_paste(&mut self, item: &ClipboardItem) -> Result<(), String> {
+        self.put_item_on_clipboard(item)?;
+
+        // 3. Move item to top of history so it's easily accessible for repeated use
+        self.move_item_to_top(&item.id);
+
+        Ok(())
+    }
+
+    /// Writes `item` to the system clipboard without moving it in the history (Send to
+    /// devices: the popup stays open, and a row that jumped to the top would move every row
+    /// under the pointer). Marked as pasted first, so the monitor does not add it again.
+    pub fn put_item_on_clipboard(&mut self, item: &ClipboardItem) -> Result<(), String> {
         // 1. Prevent loop: Mark as pasted before OS action
         self.mark_as_pasted(item);
 
@@ -790,10 +802,6 @@ impl ClipboardManager {
                 self.set_image_robust(base64, *width, *height)?;
             }
         }
-
-        // 3. Move item to top of history so it's easily accessible for repeated use
-        self.move_item_to_top(&item.id);
-
         Ok(())
     }
 

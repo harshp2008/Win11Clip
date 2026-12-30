@@ -247,14 +247,17 @@ class Session:
 
     def fake_clipsync(self):
         """A control socket like clipsync's: `subscribe` gets a snapshot with one phone, every
-        other request (`ignore-next`, `send`) is answered "0 sent" and recorded in
-        self.clipsync_requests. Pass the returned path as CLIPSYNC_CONTROL_SOCKET."""
+        other request (`ignore-next`, `send`) is answered with self.clipsync_reply ("0 sent";
+        set it to try clipsync's other answers) and recorded in self.clipsync_requests. Pass
+        the returned path as CLIPSYNC_CONTROL_SOCKET. stop_fake_clipsync() stops it, as if
+        clipsync quit."""
         path = SANDBOX / "clipsync-control.sock"
         path.unlink(missing_ok=True)
         server = socket.socket(socket.AF_UNIX)
         server.bind(str(path))
         server.listen(8)
         self.clipsync_requests = []
+        self.clipsync_reply = "0 sent"
         snapshot = {"event": "snapshot", "v": 1, "time": 1,
                     "you": {"id": "test-laptop", "name": "Test laptop", "kind": "laptop"},
                     "connected": True, "paused": False, "hub": None,
@@ -277,11 +280,36 @@ class Session:
                     keep.append(conn)  # the feed stays open
                     continue
                 self.clipsync_requests.append((time.monotonic(), line))
-                conn.sendall(b"0 sent\n")
+                # `status` (asked before a send) always answers; the rest get clipsync_reply.
+                reply = '0 {"connected":true}' if line == "status" else self.clipsync_reply
+                conn.sendall((reply + "\n").encode())
                 conn.close()
 
         threading.Thread(target=serve, daemon=True).start()
         self._clipsync_server = server
+        self._clipsync_feeds = keep
+        self._clipsync_path = path
+        return str(path)
+
+    def stop_fake_clipsync(self):
+        """clipsync quits: the feed connections close and the socket goes away."""
+        self._clipsync_server.close()
+        for conn in self._clipsync_feeds:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            conn.close()
+        self._clipsync_path.unlink(missing_ok=True)
+
+    def stale_clipsync_socket(self):
+        """A socket file that nothing listens on, as a stopped or crashed clipsync leaves it:
+        connecting is refused. Pass the returned path as CLIPSYNC_CONTROL_SOCKET."""
+        path = SANDBOX / "clipsync-stale.sock"
+        path.unlink(missing_ok=True)
+        dead = socket.socket(socket.AF_UNIX)
+        dead.bind(str(path))
+        dead.close()
         return str(path)
 
     # -- the app ---------------------------------------------------------------

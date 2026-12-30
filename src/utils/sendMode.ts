@@ -83,7 +83,14 @@ export class SendModeTracker {
   }
 
   observe(e: ObservedEvent) {
-    const down = isSendGesture(e)
+    // WebKitGTK gives the keyup of Ctrl itself `ctrlKey: true` (GDK's state is from before
+    // the event), so the key decides there, not the flag.
+    const down =
+      e.type === 'keyup' && e.key === 'Control'
+        ? false
+        : e.type === 'keydown' && e.key === 'Control'
+          ? !e.altKey && !e.metaKey
+          : isSendGesture(e)
     if (!down) {
       this.suppressed = false
       this.set(false)
