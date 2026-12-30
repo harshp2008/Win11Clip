@@ -447,6 +447,15 @@ def inside(box, rect, slack=2):
     return box[0] >= l - slack and box[1] >= t - slack and box[2] <= r + slack and box[3] <= b + slack
 
 
+def changed_box_but_clock(before, after):
+    """changed_box, blind to the "Nm ago" digits (x 60 to 80), which tick over a minute while a
+    scenario waits. A row that moved or grew still shows in every other column."""
+    a, b = before.copy(), after.copy()
+    for image in (a, b):
+        image.paste((0, 0, 0), (60, 0, 80, image.height))
+    return changed_box(a, b)
+
+
 def hold_ctrl(f: Flow, down=True):
     f.s.eval(f"T.keyboard.notify_key(T.now(), {KEY_CTRL}, {1 if down else 0})")
 
@@ -507,13 +516,13 @@ def send_cue_layout(f: Flow, theme, label=None):
 
     time.sleep(3.5)  # the notice (3 s) and the icon (1.5 s) are gone
     settled = popup_image(f, f"{name}-settled")
-    box = changed_box(cue, settled)
+    box = changed_box_but_clock(cue, settled)
     f.check(f"{theme}: once the notice is gone the popup is as it was with the cue",
             box is None or inside(box, rect), f"changed {box}")
     hold_ctrl(f, False)
     time.sleep(0.4)
     released = popup_image(f, f"{name}-released")
-    box = changed_box(hovered, released)
+    box = changed_box_but_clock(hovered, released)
     f.check(f"{theme}: releasing Ctrl gives the plain hovered row back", box is None or inside(box, rect),
             f"changed {box}")
     if label:
