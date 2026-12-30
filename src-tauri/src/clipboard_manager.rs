@@ -682,6 +682,22 @@ impl ClipboardManager {
         }
     }
 
+    /// Remembers an image (RGBA bytes, hashed as the watcher hashes them) that Win11Clip is about
+    /// to put back on the clipboard, so the watcher does not add it as a new copy.
+    pub fn mark_image_bytes_as_pasted(&mut self, rgba: &[u8]) {
+        self.last_pasted_image_hash = Some(calculate_hash(&rgba));
+        self.last_pasted_text = None;
+    }
+
+    /// Puts a pick (emoji, symbol, kaomoji) on the CLIPBOARD selection only. Unlike
+    /// [`Self::set_text_robust`] it leaves the PRIMARY selection (what is selected, for
+    /// middle-click) alone: a pick is only on its way to the target, it is not a copy.
+    pub fn set_pick_text(&self, text: &str) -> Result<(), String> {
+        get_system_clipboard()?
+            .set_text(text)
+            .map_err(|e| e.to_string())
+    }
+
     /// Mark a specific text as pasted (to prevent it from appearing in history)
     /// Used for emojis/special insertions
     pub fn mark_text_as_pasted(&mut self, text: &str) {

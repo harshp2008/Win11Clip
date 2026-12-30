@@ -32,6 +32,7 @@ pub mod keep_open;
 pub mod legacy_data;
 pub mod paste_sync;
 pub mod permission_checker;
+pub mod pick_restore;
 pub mod rendering_env;
 pub mod session;
 pub mod shortcut_manager;

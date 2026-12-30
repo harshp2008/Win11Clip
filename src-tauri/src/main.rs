@@ -98,6 +98,11 @@ fn main() {
 
     let args: Vec<String> = std::env::args().collect();
 
+    // One clipboard handle for the app's whole life. On X11 arboard stops offering what the app
+    // wrote once its last handle is gone, unless a clipboard manager took it over (GNOME's does,
+    // a bare X server has none), so a paste or a restored clipboard could vanish (Win11Clip B31).
+    let _clipboard_keeper = arboard::Clipboard::new().ok();
+
     // Handle --version / -v
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
         println!("{} {}", COMMAND_NAME, VERSION);
