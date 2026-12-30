@@ -5,6 +5,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/uinput.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +54,9 @@ static void publish_name(const void *setup) {
 
 int ioctl(int fd, unsigned long request, ...) {
     va_list ap; va_start(ap, request); void *arg = va_arg(ap, void *); va_end(ap);
-    if (fd >= 0 && fd == shim_fd) {
+    /* Only uinput's own requests: once the app has closed its "keyboard", the number is reused,
+     * and swallowing everything left a later socket in blocking mode. */
+    if (fd >= 0 && fd == shim_fd && _IOC_TYPE(request) == UINPUT_IOCTL_BASE) {
         if (request == 0x405c5503UL /* UI_DEV_SETUP */ && arg) publish_name(arg);
         return 0;
     }
