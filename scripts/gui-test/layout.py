@@ -2,6 +2,7 @@
 
     scripts/gui-test/run.sh [--binary PATH] [--keep] layout.py [SCENARIO ...]
     scripts/gui-test/run.sh --keep layout.py shots LABEL
+    scripts/gui-test/run.sh --keep layout.py image-shots LABEL
 
 Each scenario runs once per theme (dark, light) with a long history like Harsh's (long lines,
 names without spaces, more rows than fit). `shots LABEL` only takes the pictures:
@@ -309,13 +310,121 @@ def shots(label):
     print("written to", OUT)
 
 
-SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter]}
+# -- round 3, part 4: image rows and the popup's size (layout spec 2026-12) ---------------------
+
+def picture_png(w, h, alpha=False):
+    """A picture with something to see in it (bands and a disc), as base64 PNG."""
+    import base64
+    import io
+    from PIL import ImageDraw
+    image = Image.new("RGBA", (w, h), (40, 110, 180, 0 if alpha else 255))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, h * 2 // 3, w, h], fill=(47, 107, 79, 255))
+    draw.ellipse([w * 0.6, h * 0.1, w * 0.6 + min(w, h) * 0.3, h * 0.1 + min(w, h) * 0.3],
+                 fill=(255, 210, 122, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+# The layout spec's table: (w, h, alpha).
+PICTURES = [(555, 669, False), (1920, 1080, False), (1500, 500, False), (1000, 400, False),
+            (2000, 200, False), (16, 16, False), (600, 600, True), (8000, 6000, False)]
+# The frame's width: the row's content width (about 270 at 360 px; measured by the row).
+FRAME_W, FRAME_MAX, FRAME_MIN = 270, 96, 40
+
+
+def image_item(i, w, h, alpha, minutes_ago):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - minutes_ago * 60))
+    return {"id": f"img-{i}", "content": {"type": "Image", "data": {
+        "base64": picture_png(w, h, alpha), "width": w, "height": h}},
+        "timestamp": stamp, "pinned": False, "preview": f"Image ({w}x{h}) #{1000 + i}"}
+
+
+def expected_frame_h(w, h, frame_w=FRAME_W):
+    """thumbGeometry.ts's frame height, for a frame frame_w wide."""
+    scale = min(frame_w / w, FRAME_MAX / h, 2)
+    if scale >= 2:
+        return max(FRAME_MIN, min(FRAME_MAX, round(h * scale)))
+    if w / h >= frame_w / FRAME_MAX:
+        return max(FRAME_MIN, round(frame_w / (w / h)))
+    return FRAME_MAX
+
+
+IMAGE_HISTORY = [image_item(i, w, h, a, 2 + i) for i, (w, h, a) in enumerate(PICTURES)]
+
+
+def start_images(f: Flow, theme):
+    f.start(settings={"theme_mode": theme}, clipsync=True, history=IMAGE_HISTORY,
+            env={"W11C_SHOW_DEBUG": "1"})
+    f.open("clipboard")
+    time.sleep(1.5)
+    f.s.move(*f.at(300, 43))
+    time.sleep(0.4)
+
+
+def image_rows(f: Flow, theme):
+    start_images(f, theme)
+    popup = f.s.popup()
+    f.check(f"{theme}: the popup is 360 x 400", (popup["w"], popup["h"]) == (360, 400),
+            f"{popup['w']} x {popup['h']}")
+    # Rows below the fold report when scrolled into view: scroll to the end and back.
+    for _ in range(12):
+        f.s.scroll(*f.at(150, 250), 3)
+        time.sleep(0.15)
+    time.sleep(0.5)
+    popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-end")
+    reports = {}
+    for line in f.s.app_log().splitlines():
+        m = re.search(r"image row: (\d+)x(\d+) frame=(\d+)x(\d+) card=(\d+) icon=(\w+) footer=(.*?)"
+                      r"(?: \(mono=|$)", line)
+        if m:
+            reports[(int(m[1]), int(m[2]))] = m
+    for w, h, _alpha in PICTURES:
+        m = reports.get((w, h))
+        if not f.check(f"{theme}: {w}x{h}: the row reported its layout", m is not None,
+                       f"reports for {sorted(reports)}"):
+            continue
+        frame_w, frame_h, card = int(m[3]), int(m[4]), int(m[5])
+        want = expected_frame_h(w, h, frame_w)
+        f.check(f"{theme}: {w}x{h}: no type icon", m[6] == "none", m[6])
+        # The frame is the row's whole content width (no icon): 268 to 272 at 360 px.
+        f.check(f"{theme}: {w}x{h}: frame about {FRAME_W} wide, {want} high",
+                abs(frame_w - FRAME_W) <= 2 and abs(frame_h - want) <= 1, f"{frame_w} x {frame_h}")
+        # Card = frame + 8 + 8 padding + gap, footer line and borders (36 at the 14 px root).
+        f.check(f"{theme}: {w}x{h}: card = frame + 34 to 38", 34 <= card - frame_h <= 38,
+                f"card {card}, frame {frame_h}")
+        f.check(f"{theme}: {w}x{h}: the footer has the size", f"{w} × {h}" in m[7], m[7])
+    log = f.s.app_log()
+    f.check(f"{theme}: old items got thumbnails after the load", "[Thumbnails]" in log,
+            "no [Thumbnails] line")
+
+
+def image_shots(label):
+    """Pictures of the image rows (top, and scrolled), both themes."""
+    for theme in THEMES:
+        RUN[0] += 1
+        with Session() as s:
+            f = Flow(s, Check(f"image-shots-{theme}"))
+            start_images(f, theme)
+            popup_image(f, f"layout-images-top-{theme}-{label}")
+            for step in range(1, 4):
+                s.scroll(*f.at(150, 250), 3)
+                time.sleep(0.4)
+                popup_image(f, f"layout-images-{step}-{theme}-{label}")
+    print("written to", OUT)
+
+
+SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter, image_rows]}
 
 
 def main():
     args = sys.argv[1:]
     if args[:1] == ["shots"]:
         shots(args[1] if len(args) > 1 else "now")
+        return
+    if args[:1] == ["image-shots"]:
+        image_shots(args[1] if len(args) > 1 else "now")
         return
     results = []
     for name in args or list(SCENARIOS):

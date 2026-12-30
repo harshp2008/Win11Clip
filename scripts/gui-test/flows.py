@@ -16,13 +16,14 @@ import traceback
 
 from harness import CONFIG, DATA, HERE, OUT, SANDBOX, Session, wait_for
 
-# Popup layout (offsets from the popup's top left corner, 360x480 window).
+# Popup layout (offsets from the popup's top left corner, 360x400 window since round 3).
+# The emoji grid has 16 px padding since round 3 (8 columns of 41 px; 12 and 42 before).
 TABS = {"clipboard": (35, 43), "symbols": (82, 43), "emoji": (127, 43), "kaomoji": (173, 43)}
 HISTORY_ROWS = [(180, 157), (180, 213), (180, 282)]
 # The "..." button of the first item (it shows while the pointer is over the item).
 MORE_BUTTON = (330, 147)
-EMOJI_FIRST = (33, 169)
-EMOJI_PITCH = 42
+EMOJI_FIRST = (37, 169)
+EMOJI_PITCH = 41
 FIRST_ROW_EMOJI = ["😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂"]
 
 KEY_ENTER, KEY_ESC, KEY_SHIFT, KEY_TAB, KEY_RIGHT = 28, 1, 42, 15, 106

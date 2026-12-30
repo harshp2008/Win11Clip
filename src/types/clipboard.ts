@@ -23,6 +23,10 @@ export interface ImageContent {
     base64: string
     width: number
     height: number
+    /** A small copy for the list (base64 PNG, at most 548 × 192); absent for small pictures. */
+    thumb?: string
+    /** Any pixel not fully opaque. */
+    has_alpha?: boolean
   }
 }
 

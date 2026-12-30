@@ -9,7 +9,7 @@ import type { ClipboardItem } from '../../../types/clipboard'
 import { getCardBackgroundStyle, getTertiaryBackgroundStyle } from '../../../utils/themeUtils'
 import { useSmartActions } from '../../../hooks/useSmartActions'
 import { HistorySmartActions } from '../HistorySmartActions'
-import { TextContent, ImageContent, Timestamp } from './_HistoryItemContent'
+import { TextContent, ImageContent, Timestamp, CompactImageThumb } from './_HistoryItemContent'
 import { getIconSize, getIconContainerClasses } from './_HistoryItemUtils'
 import { ItemMenu, type ItemMenuAction } from './_ItemMenu'
 import { anchorForButton, anchorForPointer, type MenuAnchor } from './menuPlacement'
@@ -75,6 +75,11 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     [ref]
   )
   const isText = item.content.type === 'Text' || item.content.type === 'RichText'
+  const isImage = item.content.type === 'Image'
+  const imageSize =
+    item.content.type === 'Image'
+      ? `${item.content.data.width} × ${item.content.data.height}`
+      : undefined
 
   // Use compact mode only if enabled by flag
   const effectiveCompact = enableUiPolish ? isCompact : false
@@ -162,7 +167,8 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       className={clsx(
         // Base styles
         'group relative rounded-win11 cursor-pointer',
-        effectiveCompact ? 'p-2' : 'p-3',
+        // Image rows: 8 px top and bottom, so the picture sits close to the edge (layout spec)
+        effectiveCompact ? 'p-2' : isImage ? 'px-[12px] py-[8px]' : 'p-3',
         'transition-all duration-150 ease-out',
         // Blue ring has priority
         pinnedAndFocused,
@@ -202,8 +208,12 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
     >
       {/* Content type indicator */}
       <div className="flex items-start gap-3">
-        {/* Icon */}
+        {/* Icon: none on image rows (the picture is the row); compact rows show a small
+            thumbnail in its place. */}
+        {isImage && effectiveCompact ? <CompactImageThumb item={item} /> : null}
         <div
+          hidden={isImage}
+          data-testid="type-icon"
           className={clsx(iconContainerClasses, colorPreview && 'shadow-sm')}
           style={
             colorPreview && colorPreview.data
@@ -238,6 +248,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
             isDark={isDark}
             timestamp={item.timestamp}
             source={item.source}
+            size={imageSize}
           />
           {send.kind !== 'idle' ? (
             <span

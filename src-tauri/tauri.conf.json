@@ -20,7 +20,7 @@
         "title": "Win11Clip",
         "label": "main",
         "width": 360,
-        "height": 480,
+        "height": 400,
         "minWidth": 300,
         "minHeight": 300,
         "resizable": true,
