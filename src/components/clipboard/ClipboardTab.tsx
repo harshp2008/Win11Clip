@@ -1,13 +1,15 @@
 /**
  * The clipboard tab: search, the pinned and recent history lists, clipsync's incoming-image
- * tiles, keyboard selection, and the footer hints.
+ * tiles, keyboard selection, the footer hints, and Send flow B's send mode (hold Ctrl while
+ * clipsync runs: the row under the pointer, else the selected one, shows the send cue).
  */
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
 import { Pin, History, ChevronDown } from 'lucide-react'
 
-import type { ClipboardItem, ClipsyncView, UserSettings } from '../../types/clipboard'
+import type { ClipboardItem, ClipsyncView, SendOutcome, UserSettings } from '../../types/clipboard'
 import type { TabBarRef } from '../TabBar'
 import { Header } from './Header'
 import { SearchBar } from '../common/SearchBar'
@@ -15,6 +17,7 @@ import { EmptyState } from './EmptyState'
 import { HistoryItem } from './HistoryItem'
 import { ClipsyncPendingTile } from './ClipsyncPendingTile'
 import { useHistoryKeyboardNavigation } from '../../hooks/useHistoryKeyboardNavigation'
+import { useSendMode } from '../../hooks/useSendMode'
 
 /** Sent when the shortcut switches an open popup to this tab: focus the first item. */
 export const FOCUS_FIRST_ITEM_EVENT = 'w11c-focus-first-item'
@@ -34,7 +37,7 @@ export function ClipboardTab(props: {
   /** clipsync's feed: incoming-image placeholders; `available` enables Send to devices. */
   clipsync: ClipsyncView
   dismissPending: (id: number) => void
-  sendToDevices: (id: string) => Promise<string>
+  sendToDevices: (id: string) => Promise<SendOutcome>
 }) {
   const {
     history,
@@ -82,6 +85,20 @@ export function ClipboardTab(props: {
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const [focusedIndex, setFocusedIndex] = useState(0)
+
+  // Send mode (hold Ctrl): the cue goes on the row under the pointer, else on the selected row.
+  const sendHeld = useSendMode(canSend)
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+  const hoverChange = useCallback(
+    (idx: number) => (hovered: boolean) =>
+      setHoveredIndex((current) => (hovered ? idx : current === idx ? null : current)),
+    []
+  )
+  const cueIndex = sendHeld ? (hoveredIndex ?? focusedIndex) : -1
+  useEffect(() => {
+    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1).
+    invoke('debug_log', { message: `send cue: row=${cueIndex}` }).catch(() => {})
+  }, [cueIndex])
 
   // Refs
   const historyItemRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -427,6 +444,8 @@ export function ClipboardTab(props: {
                     item={item}
                     index={offset}
                     isFocused={offset === focusedIndex}
+                    sendCue={offset === cueIndex}
+                    onHoverChange={hoverChange(offset)}
                     onPaste={onPaste}
                     onDelete={deleteItem}
                     onTogglePin={togglePin}
@@ -457,6 +476,8 @@ export function ClipboardTab(props: {
                     item={item}
                     index={idx}
                     isFocused={idx === focusedIndex}
+                    sendCue={idx === cueIndex}
+                    onHoverChange={hoverChange(idx)}
                     onPaste={onPaste}
                     onDelete={deleteItem}
                     onTogglePin={togglePin}
@@ -481,6 +502,8 @@ export function ClipboardTab(props: {
                 item={item}
                 index={idx}
                 isFocused={idx === focusedIndex}
+                sendCue={idx === cueIndex}
+                onHoverChange={hoverChange(idx)}
                 onPaste={onPaste}
                 onDelete={deleteItem}
                 onTogglePin={togglePin}
@@ -497,15 +520,23 @@ export function ClipboardTab(props: {
         </div>
       )}
 
-      {/* Terminal Paste Hint */}
+      {/* The footer hint, one line whatever it says (the list must not move when it changes).
+          While Ctrl is held it says what a click does now, in the accent colour. */}
       {history.length > 0 && !isLoading && (
         <div
           className={clsx(
-            'w-full text-center text-[10px] pb-3 select-none',
-            isDark ? 'text-white/40' : 'text-black/40'
+            'w-full text-center text-[10px] pb-3 select-none truncate px-4',
+            sendHeld
+              ? 'text-win11-bg-accent font-medium'
+              : isDark
+                ? 'text-white/40'
+                : 'text-black/40'
           )}
+          data-testid="footer-hint"
         >
-          Hold Shift to paste in terminal{canSend ? ' · Ctrl+click sends to devices' : ''}
+          {sendHeld
+            ? 'Click an item to send it to your devices'
+            : `Hold Shift to paste in terminal${canSend ? ' · Hold Ctrl to send to devices' : ''}`}
         </div>
       )}
     </>

@@ -70,8 +70,24 @@ export interface ClipsyncView {
   connected: boolean
   paused: boolean
   you: string | null
-  devices: { id: string; name: string; kind: string; color: number | null; online: boolean }[]
+  devices: {
+    id: string
+    name: string
+    kind: string
+    color: number | null
+    online: boolean
+    /** clipsync's send rules let this computer send to it. */
+    send: boolean
+  }[]
   pending: ClipsyncPending[]
+}
+
+/** How "Send to devices" ended (src-tauri/src/send_outcome.rs), in plain words. */
+export interface SendOutcome {
+  /** sent: clipsync sent it; later: it goes out when clipsync reconnects; failed: not sent. */
+  state: 'sent' | 'later' | 'failed'
+  /** One short sentence for the panel's bottom notice, such as "Sent to Pixel". */
+  text: string
 }
 
 /** Active tab in the UI */
