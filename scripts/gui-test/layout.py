@@ -2,6 +2,7 @@
 
     scripts/gui-test/run.sh [--binary PATH] [--keep] layout.py [SCENARIO ...]
     scripts/gui-test/run.sh --keep layout.py shots LABEL
+    scripts/gui-test/run.sh --keep layout.py image-shots LABEL
 
 Each scenario runs once per theme (dark, light) with a long history like Harsh's (long lines,
 names without spaces, more rows than fit). `shots LABEL` only takes the pictures:
@@ -47,6 +48,8 @@ LONG_HISTORY = [
 ]
 
 THEMES = ("dark", "light")
+# The rows' inset on each side: 16 px since round 3 (B49, overlay scrollbar), 12 before.
+ROW_INSET = 16
 
 
 def popup_image(f: Flow, name):
@@ -98,9 +101,9 @@ def row_text_column(f: Flow, theme):
     start(f, theme)
     image = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-rows")
     w, h = image.size
-    # The controls' column: the last 40 px of a row (rows end 12 px before the popup's edge),
-    # Harsh's red line. Below the tab bar and the search box, above the footer.
-    box = (w - 12 - 40, 100, w - 12 - 2, h - 30)
+    # The controls' column: the last 40 px of a row (rows end ROW_INSET px before the popup's
+    # edge), Harsh's red line. Below the tab bar and the search box, above the footer.
+    box = (w - ROW_INSET - 40, 100, w - ROW_INSET - 2, h - 30)
     count = text_pixels(image, box, theme)
     f.check(f"{theme}: no text in the rows' right 40 px when no row is hovered", count < 4,
             f"{count} text pixels in {box}")
@@ -166,16 +169,21 @@ def menu_near_bottom(f: Flow, theme):
     box, side, size = menu_place(f, theme, "right-click", right_click)
     check_menu(f, theme, "right-click at the bottom right", box, side, size)
 
-    # The "..." of a row near the bottom: hover it, find its button (it shows on hover).
-    f.s.move(*f.at(150, h - 60))
-    time.sleep(0.5)
-    hovered = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover-bottom")
+    # The "..." of a row near the bottom: hover it, find its button (it shows on hover). A few
+    # heights, as one may fall in the gap between two rows (the popup is 400 high since round 3).
     f.s.move(*f.at(300, 43))
     time.sleep(0.5)
     plain = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-plain")
     # The button is the strongest change in the right column of the hovered row.
     column = (w - 60, 90, w - 4, h - 20)
-    icon = changed_box(plain.crop(column), hovered.crop(column), 90)
+    icon, hover_y = None, None
+    for hover_y in (h - 60, h - 75, h - 45, h - 90):
+        f.s.move(*f.at(150, hover_y))
+        time.sleep(0.5)
+        hovered = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover-bottom")
+        icon = changed_box(plain.crop(column), hovered.crop(column), 90)
+        if icon is not None:
+            break
     if icon is None:
         f.check(f"{theme}: found the bottom row's '...' button", False, "no icon")
         return
@@ -183,7 +191,7 @@ def menu_near_bottom(f: Flow, theme):
     by = column[1] + (icon[1] + icon[3]) // 2
 
     def more_button():
-        f.s.move(*f.at(150, h - 60))
+        f.s.move(*f.at(150, hover_y))
         time.sleep(0.4)
         f.click_popup(bx, by)
     box, side, size = menu_place(f, theme, "more-button", more_button)
@@ -203,7 +211,7 @@ def menu_near_bottom(f: Flow, theme):
     check_menu(f, theme, "Shift+F10 on the last row", box, side, size)
 
 
-# -- 6: the scrollbar never covers the rows ---------------------------------------------------
+# -- 6 (round 2) and B49 (round 3): the scrollbar never covers the rows ---------------------------------------------------
 
 def scrollbar_gutter(f: Flow, theme):
     start(f, theme)
@@ -215,7 +223,8 @@ def scrollbar_gutter(f: Flow, theme):
     time.sleep(0.3)
     rest = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-rest")
     # Hover the scrollbar (an overlay scrollbar widens), then press and hold on it (no scroll).
-    f.s.move(*f.at(w - 3, 140))
+    # At w-9: on the thumb, out of the 5 px where a press resizes the popup (B50).
+    f.s.move(*f.at(w - 9, 140))
     time.sleep(0.8)
     hover = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-hover")
     f.s.eval("T.pointer.notify_button(T.now(), 1, 1)")
@@ -223,21 +232,46 @@ def scrollbar_gutter(f: Flow, theme):
     held = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-drag")
     f.s.eval("T.pointer.notify_button(T.now(), 1, 0)")
     time.sleep(0.3)
-    # Rows end 12 px before the edge; their border and focus ring reach w-11. The scrollbar
-    # may only draw to the right of that, in its own gutter.
+    # A drag on the strip beside the thumb scrolls the list (round 3: the strip is the target).
+    f.s.move(*f.at(w - 9, 140))
+    f.s.eval("T.pointer.notify_button(T.now(), 1, 1)")
+    for step in range(1, 6):
+        f.s.move(*f.at(w - 9, 140 + step * 20))
+        time.sleep(0.05)
+    time.sleep(0.3)
+    dragged = popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-dragged")
+    f.s.eval("T.pointer.notify_button(T.now(), 1, 0)")
+    moved = changed_box(rest, dragged, 25)
+    f.check(f"{theme}: dragging the thumb scrolls the list", moved is not None and moved[0] < 40,
+            f"changed {moved}")
+    # Rows end 16 px before the edge (round 3; 12 in round 2); their border and focus ring
+    # reach w-15. The scrollbar may only draw to the right of that, in the rows' inset.
     for label, image in (("hovered", hover), ("pressed", held)):
         box = changed_box(rest, image, 25)
         f.check(f"{theme}: scrollbar {label}: nothing drawn over the rows",
-                box is None or box[0] >= w - 10, f"changed {box}, popup width {w}")
-    # And the thumb is there, in the gutter: the strip right of the rows has a thumb (light
-    # and dark parts), and the rows end before the strip.
-    strip = [sum(rest.getpixel((w - 4, y))) / 3 for y in range(70, h - 10)]
-    f.check(f"{theme}: a scrollbar thumb is drawn in the gutter", max(strip) - min(strip) > 12,
-            f"luminance {min(strip):.0f}..{max(strip):.0f} at x={w - 4}")
+                box is None or box[0] >= w - 15, f"changed {box}, popup width {w}")
+    # And the thumb is there, right of the rows: the strip has a thumb (light and dark parts).
+    strip = [sum(rest.getpixel((w - 8, y))) / 3 for y in range(70, h - 10)]
+    f.check(f"{theme}: a scrollbar thumb is drawn right of the rows", max(strip) - min(strip) > 12,
+            f"luminance {min(strip):.0f}..{max(strip):.0f} at x={w - 8}")
+    # Round 3 (B49): thin at rest, thicker hovered (an overlay bar, GNOME and macOS style).
+    y = 70 + max(range(len(strip)), key=lambda i: abs(strip[i] - strip[-1]))
+    rest_w, hover_w = thumb_width(rest, w, y), thumb_width(hover, w, y)
+    f.check(f"{theme}: the thumb is thin at rest", 2 <= rest_w <= 5, f"{rest_w} px at y={y}")
+    f.check(f"{theme}: the thumb grows on hover", hover_w >= rest_w + 3 and hover_w <= 9,
+            f"{rest_w} px at rest, {hover_w} px hovered, at y={y}")
+
+
+def thumb_width(image, w, y):
+    """How many pixels of row y, in the 16 px strip at the right edge, differ from the list's
+    background (taken at w-4, between the thumb and the window's border)."""
+    background = image.getpixel((w - 4, y))
+    return sum(1 for x in range(w - 16, w - 4)
+               if sum(abs(a - b) for a, b in zip(image.getpixel((x, y)), background)) > 30)
 
 
 def shots(label):
-    """The pictures for docs/img/ux-round2/, both themes."""
+    """The pictures for docs/img/ (ux-round2/, round3/), both themes."""
     for theme in THEMES:
         RUN[0] += 1
         with Session() as s:
@@ -253,22 +287,149 @@ def shots(label):
             popup_image(f, f"layout-menu-{theme}-{label}")
             s.key(KEY_ESC)
             time.sleep(0.3)
-            s.move(*f.at(w - 3, 140))
+            # The scrollbar at rest (after a scroll, pointer on the header), hovered, pressed.
+            s.scroll(*f.at(150, 300), 1)
+            s.scroll(*f.at(150, 300), -1)
+            s.move(*f.at(300, 43))
+            time.sleep(0.4)
+            popup_image(f, f"layout-scrollbar-idle-{theme}-{label}")
+            s.move(*f.at(w - 9, 140))
             time.sleep(0.8)
+            popup_image(f, f"layout-scrollbar-hover-{theme}-{label}")
             s.eval("T.pointer.notify_button(T.now(), 1, 1)")
             time.sleep(0.6)
             popup_image(f, f"layout-scrollbar-{theme}-{label}")
             s.eval("T.pointer.notify_button(T.now(), 1, 0)")
+            # The emoji grid's scrollbar, at rest and hovered.
+            s.move(*f.at(300, 43))
+            f.click_popup(127, 43)
+            time.sleep(0.8)
+            s.scroll(*f.at(150, 300), 1)
+            s.scroll(*f.at(150, 300), -1)
+            s.move(*f.at(300, 43))
+            time.sleep(0.4)
+            popup_image(f, f"layout-emoji-scrollbar-idle-{theme}-{label}")
+            s.move(*f.at(w - 9, 200))
+            time.sleep(0.8)
+            popup_image(f, f"layout-emoji-scrollbar-hover-{theme}-{label}")
     print("written to", OUT)
 
 
-SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter]}
+# -- round 3, part 4: image rows and the popup's size (layout spec 2026-12) ---------------------
+
+def picture_png(w, h, alpha=False):
+    """A picture with something to see in it (bands and a disc), as base64 PNG."""
+    import base64
+    import io
+    from PIL import ImageDraw
+    image = Image.new("RGBA", (w, h), (40, 110, 180, 0 if alpha else 255))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, h * 2 // 3, w, h], fill=(47, 107, 79, 255))
+    draw.ellipse([w * 0.6, h * 0.1, w * 0.6 + min(w, h) * 0.3, h * 0.1 + min(w, h) * 0.3],
+                 fill=(255, 210, 122, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+# The layout spec's table: (w, h, alpha).
+PICTURES = [(555, 669, False), (1920, 1080, False), (1500, 500, False), (1000, 400, False),
+            (2000, 200, False), (16, 16, False), (600, 600, True), (8000, 6000, False)]
+# The frame's width: the row's content width (about 270 at 360 px; measured by the row).
+FRAME_W, FRAME_MAX, FRAME_MIN = 270, 96, 40
+
+
+def image_item(i, w, h, alpha, minutes_ago):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - minutes_ago * 60))
+    return {"id": f"img-{i}", "content": {"type": "Image", "data": {
+        "base64": picture_png(w, h, alpha), "width": w, "height": h}},
+        "timestamp": stamp, "pinned": False, "preview": f"Image ({w}x{h}) #{1000 + i}"}
+
+
+def expected_frame_h(w, h, frame_w=FRAME_W):
+    """thumbGeometry.ts's frame height, for a frame frame_w wide."""
+    scale = min(frame_w / w, FRAME_MAX / h, 2)
+    if scale >= 2:
+        return max(FRAME_MIN, min(FRAME_MAX, round(h * scale)))
+    if w / h >= frame_w / FRAME_MAX:
+        return max(FRAME_MIN, round(frame_w / (w / h)))
+    return FRAME_MAX
+
+
+IMAGE_HISTORY = [image_item(i, w, h, a, 2 + i) for i, (w, h, a) in enumerate(PICTURES)]
+
+
+def start_images(f: Flow, theme):
+    f.start(settings={"theme_mode": theme}, clipsync=True, history=IMAGE_HISTORY,
+            env={"W11C_SHOW_DEBUG": "1"})
+    f.open("clipboard")
+    time.sleep(1.5)
+    f.s.move(*f.at(300, 43))
+    time.sleep(0.4)
+
+
+def image_rows(f: Flow, theme):
+    start_images(f, theme)
+    popup = f.s.popup()
+    f.check(f"{theme}: the popup is 360 x 400", (popup["w"], popup["h"]) == (360, 400),
+            f"{popup['w']} x {popup['h']}")
+    # Rows below the fold report when scrolled into view: scroll to the end and back.
+    for _ in range(12):
+        f.s.scroll(*f.at(150, 250), 3)
+        time.sleep(0.15)
+    time.sleep(0.5)
+    popup_image(f, f"{f.check.name}-{theme}-{RUN[0]}-end")
+    reports = {}
+    for line in f.s.app_log().splitlines():
+        m = re.search(r"image row: (\d+)x(\d+) frame=(\d+)x(\d+) card=(\d+) icon=(\w+) footer=(.*?)"
+                      r"(?: \(mono=|$)", line)
+        if m:
+            reports[(int(m[1]), int(m[2]))] = m
+    for w, h, _alpha in PICTURES:
+        m = reports.get((w, h))
+        if not f.check(f"{theme}: {w}x{h}: the row reported its layout", m is not None,
+                       f"reports for {sorted(reports)}"):
+            continue
+        frame_w, frame_h, card = int(m[3]), int(m[4]), int(m[5])
+        want = expected_frame_h(w, h, frame_w)
+        f.check(f"{theme}: {w}x{h}: no type icon", m[6] == "none", m[6])
+        # The frame is the row's whole content width (no icon): 268 to 272 at 360 px.
+        f.check(f"{theme}: {w}x{h}: frame about {FRAME_W} wide, {want} high",
+                abs(frame_w - FRAME_W) <= 2 and abs(frame_h - want) <= 1, f"{frame_w} x {frame_h}")
+        # Card = frame + 8 + 8 padding + gap, footer line and borders (36 at the 14 px root).
+        f.check(f"{theme}: {w}x{h}: card = frame + 34 to 38", 34 <= card - frame_h <= 38,
+                f"card {card}, frame {frame_h}")
+        f.check(f"{theme}: {w}x{h}: the footer has the size", f"{w} × {h}" in m[7], m[7])
+    log = f.s.app_log()
+    f.check(f"{theme}: old items got thumbnails after the load", "[Thumbnails]" in log,
+            "no [Thumbnails] line")
+
+
+def image_shots(label):
+    """Pictures of the image rows (top, and scrolled), both themes."""
+    for theme in THEMES:
+        RUN[0] += 1
+        with Session() as s:
+            f = Flow(s, Check(f"image-shots-{theme}"))
+            start_images(f, theme)
+            popup_image(f, f"layout-images-top-{theme}-{label}")
+            for step in range(1, 4):
+                s.scroll(*f.at(150, 250), 3)
+                time.sleep(0.4)
+                popup_image(f, f"layout-images-{step}-{theme}-{label}")
+    print("written to", OUT)
+
+
+SCENARIOS = {fn.__name__: fn for fn in [row_text_column, menu_near_bottom, scrollbar_gutter, image_rows]}
 
 
 def main():
     args = sys.argv[1:]
     if args[:1] == ["shots"]:
         shots(args[1] if len(args) > 1 else "now")
+        return
+    if args[:1] == ["image-shots"]:
+        image_shots(args[1] if len(args) > 1 else "now")
         return
     results = []
     for name in args or list(SCENARIOS):
@@ -279,6 +440,7 @@ def main():
             try:
                 with Session() as s:
                     SCENARIOS[name](Flow(s, check), theme)
+                    (OUT / f"{name}-{theme}-{RUN[0]}.app.log").write_text(s.app_log())
             except Exception as error:
                 check("scenario ran to the end", False, f"{error!r}")
                 traceback.print_exc()

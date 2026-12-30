@@ -10,6 +10,8 @@
 # --fake-feed  instead of clipsync, a scripted feed that announces an image that never
 #            arrives: screenshots of the placeholder and of its failure
 # --keep     keep the sandbox folder (screenshots and logs are copied to out/ either way)
+# --slow-cli MS  the `clipsync` command waits MS ms before it starts, as Python does on a busy
+#            laptop (reproduces Win11Clip B44 with a build that runs the command)
 #
 # Nothing here touches your clipboard, your running clipsync, your desktop or your files:
 # its own HOME, XDG folders, D-Bus, X displays and control sockets, a made-up group id,
@@ -23,12 +25,14 @@ binary=""
 lab="$(cd "$repo/.." && pwd)/clipsync-lab"
 keep=0
 mode="live"
+slow_cli=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --binary) binary="$2"; shift 2 ;;
     --lab) lab="$2"; shift 2 ;;
     --fake-feed) mode="fake"; shift ;;
     --keep) keep=1; shift ;;
+    --slow-cli) slow_cli="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -51,5 +55,5 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$here/out"
-W11C_SANDBOX="$sandbox" W11C_BINARY="$(realpath "$binary")" W11C_LAB="$lab" \
+W11C_SLOW_CLI="$slow_cli" W11C_SANDBOX="$sandbox" W11C_BINARY="$(realpath "$binary")" W11C_LAB="$lab" \
   W11C_OUT="$here/out" W11C_MODE="$mode" python3 -I "$here/live.py"

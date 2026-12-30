@@ -4,8 +4,17 @@
 //! paste from a copy, so Win11Clip runs `clipsync ignore-next` right before it puts something
 //! on the clipboard in order to paste it. A copy made anywhere else is never touched.
 //!
-//! Nothing here may stop a paste: every failure is ignored, the whole step gets at most
-//! [`BUDGET`], and the one log line it may write holds no clipboard content.
+//! Nothing here may stop a paste: every failure is ignored, the whole step has a time limit
+//! ([`BUDGET`] for the command, [`SOCKET_BUDGET`] for the socket), and the one log line it may
+//! write holds no clipboard content.
+//!
+//! How clipsync is told ([`Teller`]): straight over its control socket when the daemon's socket
+//! is there, else by running the `clipsync` command. The socket answers "armed" only once the
+//! daemon has armed, and the clipboard is written after that answer, so the daemon can never
+//! read the paste before it is armed. The command (a Python program) needs about 70 ms just to
+//! start on an idle laptop, and its 150 ms budget ran out on a busy one: the paste went on,
+//! the daemon armed after the write, and its arm read the new clipboard first and sent it
+//! (Win11Clip B44: picker pastes reached Harsh's other devices).
 //!
 //! The call is skipped when the clipboard already holds what is about to be written. clipsync
 //! notices changes by content, so it would not see that write and would use the notice up on the
@@ -24,6 +33,9 @@ use std::time::{Duration, Instant};
 
 /// The most a paste is held up: reading the clipboard plus running the command.
 pub const BUDGET: Duration = Duration::from_millis(150);
+/// The most a paste waits for the socket's answer (it comes in a few ms; a daemon busy reading
+/// the clipboard can take longer, and an answer that comes late may come after the write).
+pub const SOCKET_BUDGET: Duration = Duration::from_millis(600);
 /// The share of [`BUDGET`] the clipboard read may take.
 const READ_BUDGET: Duration = Duration::from_millis(50);
 const COMMAND_NAME: &str = "clipsync";
@@ -115,6 +127,66 @@ pub fn find_command(
         .find(|candidate| is_executable(candidate))
 }
 
+/// How clipsync is told about a paste.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Teller {
+    /// The daemon's control socket: one `ignore-next` request, answered once armed.
+    Socket(PathBuf),
+    /// The `clipsync` command (`clipsync ignore-next`).
+    Command(PathBuf),
+}
+
+impl Teller {
+    /// How long the whole notice may take with this teller.
+    pub fn budget(&self) -> Duration {
+        match self {
+            Teller::Socket(_) => SOCKET_BUDGET,
+            Teller::Command(_) => BUDGET,
+        }
+    }
+}
+
+fn is_socket(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    path.metadata().is_ok_and(|m| m.file_type().is_socket())
+}
+
+/// Which way to tell clipsync: a configured command always wins (the user chose it); else the
+/// daemon's socket when it exists; else the `clipsync` command found by [`find_command`].
+pub fn choose_teller(
+    configured: &str,
+    socket: Option<&Path>,
+    path_var: Option<&OsStr>,
+    home: Option<&Path>,
+) -> Option<Teller> {
+    if configured.trim().is_empty() {
+        if let Some(socket) = socket.filter(|s| is_socket(s)) {
+            return Some(Teller::Socket(socket.to_path_buf()));
+        }
+    }
+    find_command(configured, path_var, home).map(Teller::Command)
+}
+
+fn ask_socket(socket: &Path, timeout: Duration) -> Notice {
+    if timeout.is_zero() {
+        return Notice::TimedOut;
+    }
+    match crate::clipsync_feed::request(socket, "ignore-next", timeout) {
+        Ok((0, _)) => Notice::Told,
+        Ok((code, _)) => Notice::Failed(Some(code)),
+        // Nobody listening on the socket: no daemon, so nothing can be sent.
+        Err(error) if error.starts_with("clipsync is not running") => Notice::NotStarted,
+        Err(_) => Notice::TimedOut,
+    }
+}
+
+fn tell(teller: &Teller, timeout: Duration) -> Notice {
+    match teller {
+        Teller::Socket(socket) => ask_socket(socket, timeout),
+        Teller::Command(command) => run_ignore_next(command, timeout),
+    }
+}
+
 fn run_ignore_next(command: &Path, timeout: Duration) -> Notice {
     let deadline = Instant::now() + timeout;
     let spawned = Command::new(command)
@@ -182,11 +254,24 @@ fn already_on_clipboard(
     receiver.recv_timeout(timeout).unwrap_or(false)
 }
 
-/// Tell clipsync that `item` is about to be written for a paste.
+/// Tell clipsync that `item` is about to be written for a paste (by running `command`).
 pub fn notify(
     last: &LastImage,
     enabled: bool,
     command: Option<&Path>,
+    item: Item,
+    probe: impl Probe,
+    budget: Duration,
+) -> Notice {
+    let teller = command.map(|c| Teller::Command(c.to_path_buf()));
+    notify_with(last, enabled, teller.as_ref(), item, probe, budget)
+}
+
+/// [`notify`] with any [`Teller`].
+pub fn notify_with(
+    last: &LastImage,
+    enabled: bool,
+    teller: Option<&Teller>,
     item: Item,
     probe: impl Probe,
     budget: Duration,
@@ -204,7 +289,7 @@ pub fn notify(
     if !enabled {
         return Notice::Off;
     }
-    let Some(command) = command else {
+    let Some(teller) = teller else {
         return Notice::NoCommand;
     };
     let started = Instant::now();
@@ -212,7 +297,16 @@ pub fn notify(
         return Notice::Unchanged;
     }
     let left = budget.saturating_sub(started.elapsed());
-    run_ignore_next(command, left)
+    tell(teller, left)
+}
+
+fn log_unconfirmed(notice: &Notice) {
+    if matches!(
+        notice,
+        Notice::Failed(_) | Notice::TimedOut | Notice::NotStarted
+    ) {
+        eprintln!("[clipsync] ignore-next not confirmed ({notice:?}); pasting anyway");
+    }
 }
 
 /// Run `write`, the clipboard write of a paste, right after telling clipsync about it.
@@ -225,35 +319,55 @@ pub fn paste_with_notice<T>(
     write: impl FnOnce() -> T,
 ) -> T {
     let notice = notify(last, enabled, command, item, probe, BUDGET);
-    if matches!(
-        notice,
-        Notice::Failed(_) | Notice::TimedOut | Notice::NotStarted
-    ) {
-        eprintln!("[clipsync] ignore-next not confirmed ({notice:?}); pasting anyway");
-    }
+    log_unconfirmed(&notice);
     write()
 }
 
-/// [`paste_with_notice`] with the user's settings and the real clipboard.
-pub fn paste<T>(item: Item, write: impl FnOnce() -> T) -> T {
+/// The teller from the user's settings, or None when the setting is off.
+fn settings_teller() -> (bool, Option<Teller>) {
     let settings = crate::user_settings::UserSettingsManager::new().load();
-    let command = if settings.tell_clipsync_about_pastes {
-        find_command(
+    let teller = if settings.tell_clipsync_about_pastes {
+        choose_teller(
             &settings.clipsync_command,
+            crate::clipsync_feed::socket_path().as_deref(),
             std::env::var_os("PATH").as_deref(),
             dirs::home_dir().as_deref(),
         )
     } else {
         None
     };
-    paste_with_notice(
+    (settings.tell_clipsync_about_pastes, teller)
+}
+
+/// [`paste_with_notice`] with the user's settings, the socket when there is one, and the real
+/// clipboard.
+pub fn paste<T>(item: Item, write: impl FnOnce() -> T) -> T {
+    let (enabled, teller) = settings_teller();
+    let budget = teller.as_ref().map_or(BUDGET, Teller::budget);
+    let notice = notify_with(
         &LAST_IMAGE,
-        settings.tell_clipsync_about_pastes,
-        command.as_deref(),
+        enabled,
+        teller.as_ref(),
         item,
         SystemClipboard,
-        write,
-    )
+        budget,
+    );
+    log_unconfirmed(&notice);
+    write()
+}
+
+/// Tell clipsync about a write that is known to change the clipboard (putting back what it held
+/// before a picker paste: the clipboard holds the pick, so there is nothing to compare), then
+/// run `write`.
+pub fn restore<T>(write: impl FnOnce() -> T) -> T {
+    let (enabled, teller) = settings_teller();
+    LAST_IMAGE.0.store(0, Ordering::SeqCst);
+    if enabled {
+        if let Some(teller) = teller {
+            log_unconfirmed(&tell(&teller, teller.budget()));
+        }
+    }
+    write()
 }
 
 /// How long one request on clipsync's control socket may take.
@@ -262,10 +376,12 @@ pub const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
 /// "Send to devices": puts `item` on the clipboard (when it is not already there) and asks
 /// clipsync to send it, once. Returns clipsync's answer (`sent`, `not connected; ...`).
 ///
-/// `ignore-next` comes first, so the clipboard change is not also synced as a copy; it is
-/// skipped when the clipboard already holds the item (clipsync would see no change and the
-/// notice would hit the next real copy, clipsync B23). Nothing is written when clipsync does
-/// not answer.
+/// No `ignore-next` first (Win11Clip B45). clipsync's `send` reads the clipboard itself and
+/// marks it as seen, so its poll never sees the write as a change and never uses up the notice:
+/// it stayed armed for 3 s and the user's next copy in that time was not synced. Without it,
+/// the poll can, rarely, send the write as a copy just before `send` sends it again; a device
+/// that already holds a clip does not write it again, so that costs one extra frame. A `status`
+/// request comes first, so nothing is written when clipsync does not answer.
 pub fn send_again(
     last: &LastImage,
     socket: &Path,
@@ -278,11 +394,11 @@ pub fn send_again(
         Item::Text(_) => 0,
     };
     let wrote_this_image_last = hash != 0 && last.0.load(Ordering::SeqCst) == hash;
+    let (code, message) = crate::clipsync_feed::request(socket, "status", SOCKET_TIMEOUT)?;
+    if code != 0 {
+        return Err(format!("clipsync: {message}"));
+    }
     if !already_on_clipboard(item, wrote_this_image_last, probe, READ_BUDGET) {
-        let (code, message) = crate::clipsync_feed::request(socket, "ignore-next", SOCKET_TIMEOUT)?;
-        if code != 0 {
-            return Err(format!("clipsync: {message}"));
-        }
         write()?;
         last.0.store(hash, Ordering::SeqCst);
     }

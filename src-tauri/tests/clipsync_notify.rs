@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use win11clip_lib::clipsync_notify::{
-    find_command, notify, paste_with_notice, send_again, Item, LastImage, Notice, Probe, BUDGET,
+    choose_teller, find_command, notify, notify_with, paste_with_notice, send_again, Item,
+    LastImage, Notice, Probe, Teller, BUDGET, SOCKET_BUDGET,
 };
 use win11clip_lib::user_settings::UserSettings;
 
@@ -389,8 +390,10 @@ fn fake_socket(replies: &[&str]) -> (PathBuf, thread::JoinHandle<Vec<String>>) {
 }
 
 #[test]
-fn send_again_writes_the_item_after_ignore_next_then_sends() {
-    let (socket, server) = fake_socket(&["0 armed", "0 sent"]);
+fn send_again_writes_the_item_then_sends_and_arms_nothing() {
+    // No ignore-next (Win11Clip B45): `send` reads the clipboard itself, so the notice was never
+    // used up and swallowed the user's next copy.
+    let (socket, server) = fake_socket(&["0 {}", "0 sent"]);
     let mut wrote = false;
     let answer = send_again(
         &LastImage::default(),
@@ -404,12 +407,12 @@ fn send_again_writes_the_item_after_ignore_next_then_sends() {
     );
     assert_eq!(answer, Ok("sent".into()));
     assert!(wrote);
-    assert_eq!(server.join().unwrap(), ["ignore-next", "send"]);
+    assert_eq!(server.join().unwrap(), ["status", "send"]);
 }
 
 #[test]
-fn send_again_skips_ignore_next_when_the_clipboard_already_holds_it() {
-    let (socket, server) = fake_socket(&["0 sent"]);
+fn send_again_skips_the_write_when_the_clipboard_already_holds_it() {
+    let (socket, server) = fake_socket(&["0 {}", "0 sent"]);
     let answer = send_again(
         &LastImage::default(),
         &socket,
@@ -418,23 +421,23 @@ fn send_again_skips_ignore_next_when_the_clipboard_already_holds_it() {
         || panic!("nothing to write"),
     );
     assert_eq!(answer, Ok("sent".into()));
-    assert_eq!(server.join().unwrap(), ["send"]);
+    assert_eq!(server.join().unwrap(), ["status", "send"]);
 }
 
 #[test]
-fn send_again_reports_clipsync_refusals_and_writes_nothing_when_unarmed() {
+fn send_again_reports_clipsync_refusals_and_writes_nothing_when_it_does_not_answer() {
     let (socket, server) = fake_socket(&["4 something broke"]);
     let answer = send_again(
         &LastImage::default(),
         &socket,
         text("hello"),
         Board::default(),
-        || panic!("must not write when ignore-next was refused"),
+        || panic!("must not write when clipsync refuses"),
     );
     assert_eq!(answer, Err("clipsync: something broke".into()));
-    assert_eq!(server.join().unwrap(), ["ignore-next"]);
+    assert_eq!(server.join().unwrap(), ["status"]);
 
-    let (socket, server) = fake_socket(&["0 armed", "4 paused: nothing is sent"]);
+    let (socket, server) = fake_socket(&["0 {}", "4 paused: nothing is sent"]);
     let answer = send_again(
         &LastImage::default(),
         &socket,
@@ -459,4 +462,122 @@ fn send_again_without_clipsync_is_an_error_not_a_hang() {
     );
     assert!(answer.unwrap_err().contains("not running"));
     assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+// -- ignore-next over the control socket (Win11Clip B44) --------------------------------------
+
+/// A control socket that waits `delay` before it answers "0 armed", and records when it armed.
+fn slow_socket(delay: Duration) -> (PathBuf, thread::JoinHandle<(String, Instant)>) {
+    use std::io::{BufRead, BufReader, Write};
+    let path =
+        std::env::temp_dir().join(format!("w11c-slow-{}-{}.sock", std::process::id(), nanos()));
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let socket = path.clone();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(stream.try_clone().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        thread::sleep(delay);
+        let armed = Instant::now();
+        let _ = stream.write_all(b"0 armed\n");
+        let _ = fs::remove_file(&socket);
+        (line.trim_end().to_string(), armed)
+    });
+    (path, server)
+}
+
+#[test]
+fn over_the_socket_the_write_comes_only_after_the_daemon_armed() {
+    // A daemon slower than the command's 150 ms budget, as on a busy laptop: the write must
+    // still wait for "armed" (before B44 the paste went on and the daemon armed too late).
+    let (socket, server) = slow_socket(Duration::from_millis(250));
+    let teller = Teller::Socket(socket);
+    let notice = notify_with(
+        &LastImage::default(),
+        true,
+        Some(&teller),
+        text("😀"),
+        holding("my copy"),
+        teller.budget(),
+    );
+    let written = Instant::now();
+    let (line, armed) = server.join().unwrap();
+    assert_eq!(notice, Notice::Told);
+    assert_eq!(line, "ignore-next");
+    assert!(
+        armed <= written,
+        "the clipboard was written before the daemon armed"
+    );
+}
+
+#[test]
+fn a_socket_that_never_answers_gives_up_within_its_budget() {
+    let (socket, _server) = slow_socket(Duration::from_secs(3));
+    let teller = Teller::Socket(socket);
+    let started = Instant::now();
+    let notice = notify_with(
+        &LastImage::default(),
+        true,
+        Some(&teller),
+        text("x"),
+        holding("y"),
+        teller.budget(),
+    );
+    assert_eq!(notice, Notice::TimedOut);
+    assert!(started.elapsed() < SOCKET_BUDGET + Duration::from_millis(300));
+}
+
+#[test]
+fn a_socket_file_with_no_daemon_does_not_stop_the_paste() {
+    let path =
+        std::env::temp_dir().join(format!("w11c-dead-{}-{}.sock", std::process::id(), nanos()));
+    drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+    let teller = Teller::Socket(path.clone());
+    let started = Instant::now();
+    let notice = notify_with(
+        &LastImage::default(),
+        true,
+        Some(&teller),
+        text("x"),
+        holding("y"),
+        teller.budget(),
+    );
+    let _ = fs::remove_file(&path);
+    assert_eq!(notice, Notice::NotStarted);
+    assert!(started.elapsed() < Duration::from_millis(300));
+}
+
+#[test]
+fn the_socket_is_used_when_there_and_a_configured_command_always_wins() {
+    let fake = Fake::new("teller");
+    let (socket, server) = fake_socket(&["0 armed"]);
+    let path_var = OsString::from(fake.dir.as_os_str());
+    // No command configured, socket there: the socket.
+    assert_eq!(
+        choose_teller("", Some(&socket), Some(&path_var), None),
+        Some(Teller::Socket(socket.clone()))
+    );
+    // A configured command wins over the socket.
+    let configured = fake.command();
+    assert_eq!(
+        choose_teller(configured.to_str().unwrap(), Some(&socket), None, None),
+        Some(Teller::Command(configured.clone()))
+    );
+    // No socket (or a plain file in its place): the command on PATH.
+    let not_a_socket = fake.dir.join("calls-file");
+    fs::write(&not_a_socket, "").unwrap();
+    assert_eq!(
+        choose_teller("", Some(&not_a_socket), Some(&path_var), None),
+        Some(Teller::Command(fake.command()))
+    );
+    assert_eq!(
+        choose_teller("", None, Some(&path_var), None),
+        Some(Teller::Command(fake.command()))
+    );
+    assert_eq!(choose_teller("", None, None, None), None);
+    // Let the fake server finish.
+    let _ = win11clip_lib::clipsync_feed::request(&socket, "ignore-next", Duration::from_secs(1));
+    server.join().unwrap();
 }

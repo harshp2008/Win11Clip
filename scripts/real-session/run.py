@@ -29,6 +29,7 @@ What keeps it apart from the real things (see docs/testing/real-session.md):
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import shlex
 import os
@@ -61,6 +62,35 @@ EMOJI_FIRST, EMOJI_PITCH = (33, 169), 42  # as in scripts/gui-test/flows.py
 STUBS = ["gsettings", "gnome-extensions", "pkexec", "notify-send", "xdotool", "xfconf-query",
          "spawn-at", "ydotool", "wl-copy", "wl-paste", "xclip", "xsel", "dconf", "systemctl"]
 
+
+
+def card_heights(image, x=None):
+    """The heights of the cards down a column right of the type icons (cards differ from the
+    list's background; the background is taken at x=5, left of the cards)."""
+    x = x or image.width // 2 + 60
+    rgb = image.convert("RGB")
+    runs, start = [], None
+    for y in range(70, image.height - 5):
+        background = rgb.getpixel((5, y))
+        here = rgb.getpixel((x, y))
+        card = sum(abs(a - b) for a, b in zip(here, background)) > 6
+        if card and start is None:
+            start = y
+        elif not card and start is not None:
+            if y - start >= 20:
+                runs.append(y - start)
+            start = None
+    return runs
+
+
+def spawn_at_env():
+    """spawn-at's environment: the real bus, and the desktop it checks for (a shell started
+    outside the desktop, such as a work-queue run, has neither XDG variable)."""
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=REAL_BUS)
+    env.setdefault("XDG_CURRENT_DESKTOP", "GNOME")
+    env.setdefault("XDG_SESSION_TYPE", "wayland")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    return env
 
 class Abort(Exception):
     pass
@@ -98,7 +128,12 @@ WC = ("org.gnome.Shell", "/org/gnome/Shell/Extensions/Windows")
 
 def windows():
     out = real_call(*WC, "org.gnome.Shell.Extensions.Windows.List")
-    return json.loads(out[out.find("["):out.rfind("]") + 1])
+    # gdbus prints a GLib variant: ('[...]',), or ("[...]",) with \" when a title holds a '
+    # (Win11Clip B51). Both are Python literals.
+    try:
+        return json.loads(ast.literal_eval(out.strip())[0])
+    except (ValueError, SyntaxError, IndexError, TypeError):
+        return json.loads(out[out.find("["):out.rfind("]") + 1])
 
 
 def frame(winid):
@@ -352,7 +387,7 @@ class Run:
     def open_tab(self, tab):
         subprocess.run([str(SPAWN_AT), "spawn", "--anchor", "cursor", "-o", "-15", "-15", "-m", "10",
                         "-c", TEST_ID, str(self.sandbox / "bin/rstest-open"), f"--{tab}"],
-                       env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=REAL_BUS), timeout=10,
+                       env=spawn_at_env(), timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.wait(lambda: (p := self.popup()) and p["focus"], 6, f"the popup on {tab}")
 
@@ -489,7 +524,15 @@ class Run:
             self.pointer_off_popup()
             rows = self.screenshot(f"rows-{theme}")
             w, h = rows.size
-            box = (w - 12 - 40, 100, w - 12 - 2, h - 30)
+            # Round 3: the popup is 360 x 400 and the rows end 16 px from the edge.
+            self.check(f"{theme}: the popup is 360 x 400", (w, h) == (360, 400), f"{w} x {h}")
+            # Step 0 of the layout spec: does GNOME's text scaling (1.25) reach the popup? The
+            # text cards' heights, to compare with the nested shell's (scale 1, no text scaling).
+            heights = card_heights(rows)
+            print(f"    card heights ({theme}): {heights}", flush=True)
+            self.results.append({"check": f"{theme}: card heights (info)", "ok": True,
+                                 "detail": str(heights)})
+            box = (w - 16 - 40, 100, w - 16 - 2, h - 30)
             count = text_pixels(rows, box, theme)
             self.check(f"{theme}: no text in the rows' right 40 px", count < 4, f"{count} px in {box}")
             # The menu: last row, Shift+F10.
@@ -515,7 +558,8 @@ class Run:
             self.guard()
             self.pointer_off_popup()
             rest = self.screenshot(f"scroll-rest-{theme}")
-            px, py = self.popup_point(w - 3, 140)
+            # w-9: on the thumb and out of the 5 px where a press would resize the popup (B50).
+            px, py = self.popup_point(w - 9, 140)
             self.input.move(px, py)
             time.sleep(0.8)
             hover = self.screenshot(f"scroll-hover-{theme}")
@@ -523,7 +567,7 @@ class Run:
             diff = ImageChops.difference(rest, hover).convert("L").point(lambda v: 255 if v > 25 else 0)
             changed = diff.getbbox()
             self.check(f"{theme}: scrollbar hovered: nothing drawn over the rows",
-                       changed is None or changed[0] >= w - 10, changed)
+                       changed is None or changed[0] >= w - 15, changed)
             self.activate_target()
             self.stop_app()
 

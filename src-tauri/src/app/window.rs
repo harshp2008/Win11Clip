@@ -281,7 +281,7 @@ impl WindowController {
     pub(crate) fn position_for_wayland(window: &WebviewWindow) {
         if let Ok(monitors) = window.available_monitors() {
             if !monitors.is_empty() {
-                let win_size = window.outer_size().unwrap_or(PhysicalSize::new(360, 480));
+                let win_size = window.outer_size().unwrap_or(PhysicalSize::new(360, 400));
                 let pos = resolve_window_position(&monitors, win_size);
 
                 let _ = window.set_position(pos);
@@ -330,7 +330,7 @@ impl WindowController {
         x: i32,
         y: i32,
     ) -> PhysicalPosition<i32> {
-        let win_size = window.outer_size().unwrap_or(PhysicalSize::new(360, 480));
+        let win_size = window.outer_size().unwrap_or(PhysicalSize::new(360, 400));
         let m_pos = monitor.position();
         let m_size = monitor.size();
 

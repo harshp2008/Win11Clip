@@ -301,6 +301,7 @@ pub(crate) fn paste_text(
     hide_window: Option<bool>,
     shift_held: Option<bool>,
 ) -> Result<(), String> {
+    keep_open::trace("pick received");
     let shift = shift_held.unwrap_or(false);
     let keep_open = hide_window == Some(false)
         && is_wayland()
@@ -313,6 +314,7 @@ pub(crate) fn paste_text(
         state.emoji_manager.lock().record_usage(&text);
     }
 
+    keep_open::trace("pick checked");
     if keep_open {
         app::picks::queue(&app, text, shift);
         return Ok(());
@@ -322,18 +324,16 @@ pub(crate) fn paste_text(
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let _paste_guard = state.paste_gate.lock().await;
-        let written = clipsync_notify::paste(PendingPaste::Text(text.clone()), || {
-            let mut manager = state.clipboard_manager.lock();
-            manager.mark_text_as_pasted(&text);
-            manager.set_text_robust(&text)
-        });
-        let result = match written {
+        app::picks::before_picks();
+        let result = match app::picks::write_pick(&state, &text) {
             Ok(()) => PasteHelper::execute_paste_pipeline(&app, shift).await,
             Err(error) => Err(error),
         };
         if let Err(error) = result {
             eprintln!("[paste_text] {error}");
         }
+        // The clipboard gets back what it held (Win11Clip B44).
+        app::picks::after_picks(&app);
     });
     Ok(())
 }
@@ -342,6 +342,7 @@ pub(crate) fn paste_text(
 /// them). The worker sends them again (keep_open.rs).
 #[tauri::command]
 pub(crate) fn picker_keys_reached_popup() {
+    keep_open::trace("popup reports it got the keys");
     keep_open::KEYS_REACHED_POPUP.store(true, Ordering::SeqCst);
 }
 

@@ -34,19 +34,32 @@ use std::time::{Duration, Instant};
 /// How long to wait for a focus move to be reported.
 pub const FOCUS_TIMEOUT: Duration = Duration::from_millis(400);
 const POLL: Duration = Duration::from_millis(10);
-/// After the target reports focus, before the keys: lets the client take the keyboard.
-const BEFORE_KEYS: Duration = Duration::from_millis(60);
-/// After the keys, before focus moves back: lets the target handle Ctrl+V first (and the
-/// popup report keys that reached it instead).
-const AFTER_KEYS: Duration = Duration::from_millis(80);
+/// After the target reports focus, before the keys: lets the client take the keyboard (none
+/// when the target still had focus from the pick before).
+const BEFORE_KEYS: Duration = Duration::from_millis(15);
+/// After the keys: if the target still has focus this long after them, the shell has handed
+/// them to the target (the text lands about 10 ms after the keys in the GUI tests).
+const KEYS_LAND: Duration = Duration::from_millis(30);
+/// After the keys, when focus moved meanwhile: how long the popup has to report that the keys
+/// reached it instead. Its report comes over the page's IPC: 23 to 46 ms after the keys in the
+/// GUI tests at load 4; 80 ms (round 2) was not always enough (Win11Clip B48).
+const AFTER_KEYS: Duration = Duration::from_millis(150);
+/// After the last paste of a burst whose keys may have reached the popup (focus moved right
+/// after them), how long a late "the keys reached the popup" report is still waited for
+/// before focus goes back. A report that comes later than [`AFTER_KEYS`] used to lose the pick
+/// (Win11Clip B48: the first of ten picks missing).
+const LATE_REPORT: Duration = Duration::from_millis(200);
 /// After the popup has focus again, before the guard drops: the focus-out event of the popup
 /// is handled on the main thread and must still find the guard set.
 const GUARD_GRACE: Duration = Duration::from_millis(50);
-/// After an interrupted attempt, the next one waits until no pick has arrived for this long:
-/// while the user keeps clicking, every handoff would be interrupted again.
-pub const QUIET: Duration = Duration::from_millis(150);
-/// Attempts per paste before it is given up (the text stays on the clipboard, the popup open).
-/// Waiting for [`QUIET`] means a burst of clicks does not use them up.
+/// After an interrupted attempt, the next one waits until no pick has arrived for this long, so
+/// the click that interrupted it (its pick comes a moment later) is pasted with it. It was
+/// 150 ms (round 2): with clicks closer than that the whole burst waited for the last click
+/// and then came at once (Win11Clip B46).
+pub const QUIET: Duration = Duration::from_millis(40);
+/// Attempts in a row, with no new pick in between, before a paste is given up (the text stays
+/// on the clipboard, the popup open). A pick that arrives starts the count again, so a long
+/// burst of clicks never uses them up.
 pub const MAX_ATTEMPTS: u32 = 6;
 /// How often to ask for the popup's window id before deciding it cannot be found.
 const POPUP_LOOKUPS: u32 = 3;
@@ -70,6 +83,10 @@ pub trait Desk {
     /// A paste was given up: `text` is on the clipboard, the popup stays open.
     fn gave_up(&mut self, text: &str, why: &str);
 }
+
+/// Why an attempt stopped before its keys when the paste before turned out to be lost: the
+/// popup's report that it got those keys came late (Win11Clip B48).
+const LATE: &str = "the keys of the paste before reached the popup";
 
 /// How one keep-open attempt ended.
 #[derive(Debug, PartialEq, Eq)]
@@ -158,8 +175,23 @@ impl PickQueue {
         })
     }
 
+    /// Whether a pick came after `since` (a click on the popup: it also took focus back).
+    fn pushed_since(&self, since: Instant) -> bool {
+        self.with(|s| s.last_push.is_some_and(|t| t > since))
+    }
+
     fn quiet_for(&self) -> Duration {
         self.with(|s| s.last_push.map_or(Duration::MAX, |t| t.elapsed()))
+    }
+
+    /// Puts a pick back at the front (a paste whose keys turned out to have reached the popup).
+    fn push_front(&self, pick: Pick) {
+        self.with(|s| s.picks.push_front(pick));
+    }
+
+    /// Whether picks are waiting.
+    fn has_picks(&self) -> bool {
+        self.with(|s| !s.picks.is_empty())
     }
 
     /// Whether a worker is draining the queue now.
@@ -177,6 +209,17 @@ impl Drop for Guard<'_> {
     }
 }
 
+/// One timing line per step of a pick paste, only with `W11C_SHOW_DEBUG=1` (the GUI tests line
+/// them up with the shell's clicks: same clock).
+pub fn trace(event: &str) {
+    if crate::show_debug::enabled() {
+        eprintln!(
+            "[W11C_PICK] {event} (mono={:.1} ms)",
+            crate::show_debug::monotonic_ms()
+        );
+    }
+}
+
 fn wait_for_focus(desk: &mut impl Desk, window: u64) -> bool {
     let start = Instant::now();
     loop {
@@ -184,6 +227,21 @@ fn wait_for_focus(desk: &mut impl Desk, window: u64) -> bool {
             return true;
         }
         if start.elapsed() >= FOCUS_TIMEOUT {
+            return false;
+        }
+        desk.sleep(POLL);
+    }
+}
+
+/// [`wait_for_focus`] for the target, but a pick that arrives meanwhile (a click on the popup,
+/// which took focus back) ends the wait at once instead of after [`FOCUS_TIMEOUT`].
+fn wait_for_target(desk: &mut impl Desk, target: u64, queue: &PickQueue, since: Instant) -> bool {
+    let start = Instant::now();
+    loop {
+        if desk.focused() == Some(target) {
+            return true;
+        }
+        if start.elapsed() >= FOCUS_TIMEOUT || queue.pushed_since(since) {
             return false;
         }
         desk.sleep(POLL);
@@ -205,58 +263,119 @@ fn find_popup(desk: &mut impl Desk) -> Option<u64> {
 /// One attempt: focus to the target, Ctrl+V, focus back to the popup. The text must already be
 /// on the clipboard. Keys are only sent while the target has focus.
 pub fn paste_once(desk: &mut impl Desk, shift: bool) -> Result<Outcome, String> {
+    match paste_keys(desk, shift, false, false, &PickQueue::new())? {
+        (Outcome::Pasted, Some(popup), _) => Ok(give_back(desk, popup)),
+        (outcome, _, _) => Ok(outcome),
+    }
+}
+
+/// Focus back to the popup after a paste.
+fn give_back(desk: &mut impl Desk, popup: u64) -> Outcome {
+    trace("activate popup");
+    if let Err(error) = desk.activate(popup) {
+        eprintln!("[KeepOpen] giving focus back to the popup failed: {error}");
+        return Outcome::PastedPopupUnfocused;
+    }
+    let back = wait_for_focus(desk, popup);
+    trace("popup focused");
+    if back {
+        Outcome::Pasted
+    } else {
+        Outcome::PastedPopupUnfocused
+    }
+}
+
+/// Focus to the target and Ctrl+V; focus stays with the target. `Pasted` comes with the popup's
+/// id (for [`give_back`]) and whether it is unsure (focus moved right after the keys and the
+/// popup has not said it got them: its report may still come). `target_kept`: the pick before
+/// left the target focused, so ask first and skip the activation and its wait if it still has
+/// focus. `unsure`: the paste before is unsure, so a report found just before the keys is its
+/// late report (`Interrupted(LATE)`); otherwise an old report is forgotten.
+fn paste_keys(
+    desk: &mut impl Desk,
+    shift: bool,
+    target_kept: bool,
+    unsure: bool,
+    queue: &PickQueue,
+) -> Result<(Outcome, Option<u64>, bool), String> {
     let target = desk.target();
     if target == 0 {
-        return Ok(Outcome::NotPossible("no saved target window"));
+        return Ok((Outcome::NotPossible("no saved target window"), None, false));
     }
     let Some(popup) = find_popup(desk) else {
-        return Ok(Outcome::NotPossible("popup window not found"));
+        return Ok((Outcome::NotPossible("popup window not found"), None, false));
     };
     if popup == target {
-        return Ok(Outcome::NotPossible("the saved target is the popup"));
+        return Ok((
+            Outcome::NotPossible("the saved target is the popup"),
+            None,
+            false,
+        ));
     }
 
-    if let Err(error) = desk.activate(target) {
-        eprintln!("[KeepOpen] activating the target failed: {error}");
-        let _ = desk.activate(popup);
-        return Ok(Outcome::Interrupted("could not activate the target"));
-    }
-    if !wait_for_focus(desk, target) {
-        // A click on the popup took focus back, or the target is slow. No keys were sent.
-        if desk.focused() != Some(popup) {
+    if target_kept && desk.focused() == Some(target) {
+        trace("target still focused");
+    } else {
+        trace("activate target");
+        let since = Instant::now();
+        if let Err(error) = desk.activate(target) {
+            eprintln!("[KeepOpen] activating the target failed: {error}");
             let _ = desk.activate(popup);
-            wait_for_focus(desk, popup);
+            return Ok((
+                Outcome::Interrupted("could not activate the target"),
+                None,
+                false,
+            ));
         }
-        return Ok(Outcome::Interrupted("the target did not get focus"));
+        if !wait_for_target(desk, target, queue, since) {
+            // A click on the popup took focus back, or the target is slow. No keys were sent.
+            if desk.focused() != Some(popup) {
+                let _ = desk.activate(popup);
+                wait_for_focus(desk, popup);
+            }
+            return Ok((
+                Outcome::Interrupted("the target did not get focus"),
+                None,
+                false,
+            ));
+        }
+        trace("target focused");
+        desk.sleep(BEFORE_KEYS);
     }
-    desk.sleep(BEFORE_KEYS);
     if desk.focused() != Some(target) {
         // A click on the popup during the wait. The keys must not go to the popup.
         if desk.focused() != Some(popup) {
             let _ = desk.activate(popup);
             wait_for_focus(desk, popup);
         }
-        return Ok(Outcome::Interrupted("focus moved before the keys"));
+        return Ok((
+            Outcome::Interrupted("focus moved before the keys"),
+            None,
+            false,
+        ));
     }
 
-    desk.popup_got_keys(); // forget anything older than these keys
+    if desk.popup_got_keys() && unsure {
+        return Ok((Outcome::Interrupted(LATE), None, false));
+    }
     desk.send_paste(shift)?;
-    desk.sleep(AFTER_KEYS);
+    trace("keys sent");
+    desk.sleep(KEYS_LAND);
+    let moved = desk.focused() != Some(target);
+    if moved {
+        // Focus moved (a click): the keys may have reached the popup. Wait for its report.
+        desk.sleep(AFTER_KEYS.saturating_sub(KEYS_LAND));
+    }
     if desk.popup_got_keys() {
         // A click moved focus to the popup just before the keys: the popup has them, not the
         // target (one window gets a key press). The popup already has focus.
-        return Ok(Outcome::Interrupted("the keys reached the popup"));
+        return Ok((
+            Outcome::Interrupted("the keys reached the popup"),
+            None,
+            false,
+        ));
     }
-
-    if let Err(error) = desk.activate(popup) {
-        eprintln!("[KeepOpen] giving focus back to the popup failed: {error}");
-        return Ok(Outcome::PastedPopupUnfocused);
-    }
-    Ok(if wait_for_focus(desk, popup) {
-        Outcome::Pasted
-    } else {
-        Outcome::PastedPopupUnfocused
-    })
+    Ok((Outcome::Pasted, Some(popup), moved))
 }
 
 /// The worker: pastes every queued pick, in order, until the queue is empty. Start it when
@@ -264,15 +383,22 @@ pub fn paste_once(desk: &mut impl Desk, shift: bool) -> Result<Outcome, String> 
 pub fn drain(desk: &mut impl Desk, queue: &PickQueue, guard: &AtomicBool) {
     guard.store(true, Ordering::SeqCst);
     let _guard = Guard(guard);
-    // After an interruption the user is probably still clicking: wait for a pause first.
+    // After an interruption the user is probably still clicking: wait for a short pause first.
     let mut interrupted = false;
+    // The last paste left focus with the target, because more picks were waiting.
+    let mut target_kept = false;
+    // The last paste, while its keys may still turn out to have reached the popup (B48).
+    let mut unsure: Option<Pick> = None;
 
-    while let Some(Pick { mut text, shift }) = queue.next_batch() {
+    while let Some(Pick { mut text, shift }) = next_or_late(desk, queue, &mut unsure) {
+        trace(&format!("batch of {} chars", text.chars().count()));
         if let Err(error) = desk.write_clipboard(&text) {
             desk.gave_up(&text, &format!("could not write the clipboard: {error}"));
             continue;
         }
+        trace("written");
         let mut attempts = 0;
+        let mut futile = 0;
         loop {
             if interrupted {
                 while queue.quiet_for() < QUIET {
@@ -281,6 +407,8 @@ pub fn drain(desk: &mut impl Desk, queue: &PickQueue, guard: &AtomicBool) {
                 let more = queue.more(shift);
                 if !more.is_empty() {
                     text += &more;
+                    // The user is still clicking: not a reason to give up.
+                    futile = 0;
                     if let Err(error) = desk.write_clipboard(&text) {
                         desk.gave_up(&text, &format!("could not write the clipboard: {error}"));
                         break;
@@ -288,8 +416,45 @@ pub fn drain(desk: &mut impl Desk, queue: &PickQueue, guard: &AtomicBool) {
                 }
             }
             attempts += 1;
-            match paste_once(desk, shift) {
-                Ok(outcome @ (Outcome::Pasted | Outcome::PastedPopupUnfocused)) => {
+            futile += 1;
+            match paste_keys(desk, shift, target_kept, unsure.is_some(), queue) {
+                Ok((Outcome::Interrupted(LATE), _, _)) => {
+                    // The paste before was lost: its keys reached the popup. It goes first.
+                    let Some(lost) = unsure.take() else { continue };
+                    eprintln!(
+                        "[KeepOpen] the keys of the last paste reached the popup after all; \
+                         pasting its {} chars again",
+                        lost.text.chars().count()
+                    );
+                    if lost.shift != shift {
+                        queue.push_front(Pick { text, shift });
+                        queue.push_front(lost);
+                        break;
+                    }
+                    text = lost.text + &text;
+                    if let Err(error) = desk.write_clipboard(&text) {
+                        desk.gave_up(&text, &format!("could not write the clipboard: {error}"));
+                        break;
+                    }
+                }
+                Ok((Outcome::Pasted, popup, moved)) => {
+                    unsure = moved.then(|| Pick {
+                        text: text.clone(),
+                        shift,
+                    });
+                    // Focus goes back to the popup only when no pick is waiting: during a burst
+                    // the next click gives the popup focus anyway, and the next paste needs
+                    // the target again (Win11Clip B46).
+                    let outcome = match popup {
+                        Some(popup) if !queue.has_picks() && unsure.is_none() => {
+                            target_kept = false;
+                            give_back(desk, popup)
+                        }
+                        _ => {
+                            target_kept = true;
+                            Outcome::Pasted
+                        }
+                    };
                     eprintln!(
                         "[KeepOpen] {outcome:?} ({} chars, attempt {attempts})",
                         text.chars().count()
@@ -297,27 +462,81 @@ pub fn drain(desk: &mut impl Desk, queue: &PickQueue, guard: &AtomicBool) {
                     interrupted = false;
                     break;
                 }
-                Ok(Outcome::NotPossible(why)) => {
+                Ok((Outcome::NotPossible(why), _, _)) => {
                     eprintln!("[KeepOpen] NotPossible({why:?}): ordinary paste");
                     desk.ordinary_paste(shift);
+                    target_kept = false;
                     break;
                 }
-                Ok(Outcome::Interrupted(why)) => {
+                Ok((Outcome::Interrupted(why), _, _)) => {
                     eprintln!("[KeepOpen] Interrupted({why:?}), attempt {attempts}");
                     interrupted = true;
-                    if attempts >= MAX_ATTEMPTS {
+                    target_kept = false;
+                    if futile >= MAX_ATTEMPTS {
                         desk.gave_up(&text, why);
                         break;
                     }
                 }
+                Ok((other, _, _)) => {
+                    eprintln!("[KeepOpen] {other:?}");
+                    target_kept = false;
+                    break;
+                }
                 Err(error) => {
                     desk.gave_up(&text, &error);
+                    target_kept = false;
                     break;
                 }
             }
         }
     }
+    if target_kept {
+        // The picks that were waiting at the last paste could not be written: focus back anyway.
+        if let Some(popup) = find_popup(desk) {
+            give_back(desk, popup);
+        }
+    }
     desk.sleep(GUARD_GRACE);
+}
+
+/// The next batch, after settling an unsure paste: a late report from the popup (its keys did
+/// reach the popup) puts that paste back in front, so it is pasted again, in order. With no
+/// pick waiting it waits up to [`LATE_REPORT`] for such a report (or a new pick) first; with
+/// picks waiting the paste stays unsure, for [`paste_keys`] to settle.
+fn next_or_late(
+    desk: &mut impl Desk,
+    queue: &PickQueue,
+    unsure: &mut Option<Pick>,
+) -> Option<Pick> {
+    if let Some(pick) = unsure.take() {
+        let start = Instant::now();
+        loop {
+            if desk.popup_got_keys() {
+                eprintln!(
+                    "[KeepOpen] the keys of the last paste reached the popup after all; pasting \
+                     its {} chars again",
+                    pick.text.chars().count()
+                );
+                queue.push_front(pick);
+                break;
+            }
+            if queue.has_picks() {
+                // No wait with picks waiting (it would delay every pick of a fast burst): the
+                // next paste looks for the report just before its keys.
+                *unsure = Some(pick);
+                break;
+            }
+            if start.elapsed() >= LATE_REPORT {
+                break;
+            }
+            desk.sleep(POLL);
+        }
+    }
+    let batch = queue.next_batch();
+    if batch.is_none() {
+        *unsure = None;
+    }
+    batch
 }
 
 /// Set by the popup when it received the paste keys during a keep-open paste
@@ -379,6 +598,15 @@ mod tests {
         keys_to_popup: Vec<u32>,
         /// Picks that arrive at the n-th sleep (a user still clicking).
         arrivals: Vec<(u32, Pick)>,
+        /// Each click in `steal_on` also brings a pick ("1", "2", ...), as a real click does.
+        pick_on_steal: bool,
+        stolen: u32,
+        /// A click takes focus to the popup right after the keys (they reached the target).
+        steal_after_keys: bool,
+        /// Key sends that land on the popup, whose report comes only after this many sleeps
+        /// (later than AFTER_KEYS).
+        late_keys_to_popup: Vec<u32>,
+        late_report_in: Option<u32>,
         target_activations: u32,
         sends: u32,
         sleeps: u32,
@@ -407,6 +635,11 @@ mod tests {
                 steal_on: vec![],
                 keys_to_popup: vec![],
                 arrivals: vec![],
+                pick_on_steal: false,
+                stolen: 0,
+                steal_after_keys: false,
+                late_keys_to_popup: vec![],
+                late_report_in: None,
                 target_activations: 0,
                 sends: 0,
                 sleeps: 0,
@@ -436,6 +669,12 @@ mod tests {
                     if window == TARGET && self.steal_on.contains(&self.target_activations) {
                         // The user's click on the popup: focus goes straight back.
                         self.pending = Some((POPUP, 0));
+                        if self.pick_on_steal {
+                            self.stolen += 1;
+                            if let Some(queue) = self.queue {
+                                queue.push(pick(&self.stolen.to_string()));
+                            }
+                        }
                     }
                 } else {
                     self.pending = Some((window, left - 1));
@@ -466,12 +705,20 @@ mod tests {
             if self.paste_fails {
                 return Err("uinput broke".into());
             }
-            if self.keys_to_popup.contains(&self.sends) {
+            if self.late_keys_to_popup.contains(&self.sends) {
+                self.focus = Some(POPUP);
+                self.pending = None;
+                self.late_report_in = Some(3);
+            } else if self.keys_to_popup.contains(&self.sends) {
                 self.focus = Some(POPUP);
                 self.pending = None;
                 self.got_keys = true;
             } else if self.focus == Some(TARGET) {
                 self.pasted.push(self.clipboard.clone());
+                if self.steal_after_keys {
+                    self.focus = Some(POPUP);
+                    self.pending = None;
+                }
             } else {
                 panic!("keys sent while {:?} has focus", self.focus);
             }
@@ -481,6 +728,14 @@ mod tests {
             self.sleeps += 1;
             self.slept += duration;
             let now = self.sleeps;
+            if let Some(left) = self.late_report_in {
+                if left == 0 {
+                    self.got_keys = true;
+                    self.late_report_in = None;
+                } else {
+                    self.late_report_in = Some(left - 1);
+                }
+            }
             if let Some(queue) = self.queue {
                 for (_, pick) in self.arrivals.iter().filter(|(at, _)| *at == now) {
                     queue.push(pick.clone());
@@ -617,7 +872,47 @@ mod tests {
         let mut desk = Fake::new(&guard);
         desk.lag = Some(0);
         paste_once(&mut desk, false).unwrap();
+        // The target kept focus after the keys: they landed; no wait for a popup report.
+        assert!(desk.slept >= BEFORE_KEYS + KEYS_LAND);
+        assert!(desk.slept < BEFORE_KEYS + AFTER_KEYS);
+    }
+
+    #[test]
+    fn after_the_keys_a_focus_move_waits_for_the_popup_report() {
+        let guard = AtomicBool::new(false);
+        let mut desk = Fake::new(&guard);
+        desk.lag = Some(0);
+        // A click lands right after the keys (they still reached the target).
+        desk.steal_after_keys = true;
+        paste_once(&mut desk, false).unwrap();
         assert!(desk.slept >= BEFORE_KEYS + AFTER_KEYS);
+        assert_eq!(desk.pasted.len(), 1);
+    }
+
+    #[test]
+    fn a_click_during_the_handoff_ends_the_wait_for_the_target_at_once() {
+        // Round 3 trace: a click 14 ms after the activation kept the worker waiting the whole
+        // FOCUS_TIMEOUT (400 ms). The pick it brings ends the wait.
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        desk.lag = None; // the target never reports focus
+        desk.arrivals = vec![(1, pick("b"))];
+        let started = Instant::now();
+        let outcome = paste_keys(&mut desk, false, false, false, &queue)
+            .unwrap()
+            .0;
+        assert_eq!(
+            outcome,
+            Outcome::Interrupted("the target did not get focus")
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -698,7 +993,7 @@ mod tests {
         queue.push(pick("a"));
         let mut desk = Fake::new(&guard);
         desk.queue = Some(&queue);
-        desk.arrivals = vec![(2, pick("b")), (3, pick("c")), (10, pick("d"))];
+        desk.arrivals = vec![(2, pick("b")), (3, pick("c")), (6, pick("d"))];
         drain(&mut desk, &queue, &guard);
         assert_eq!(desk.pasted.concat(), "abcd");
         assert!(
@@ -777,5 +1072,115 @@ mod tests {
             queue.push(pick("b")),
             "no pick may wait for a worker that has ended"
         );
+    }
+
+    #[test]
+    fn during_a_burst_focus_stays_with_the_target_and_goes_back_once_at_the_end() {
+        // Win11Clip B46: picks waiting when a paste is done are pasted without the round trip
+        // to the popup; the popup gets focus back once, when nothing waits.
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        // "b" comes while "a" is being pasted (after its keys), "c" while "b" is.
+        desk.arrivals = vec![(4, pick("b")), (5, pick("c"))];
+        drain(&mut desk, &queue, &guard);
+        assert_eq!(desk.pasted.concat(), "abc");
+        let to_popup = desk
+            .log
+            .iter()
+            .filter(|l| l.starts_with(&format!("activate {POPUP}")))
+            .count();
+        assert_eq!(
+            to_popup, 1,
+            "focus goes back to the popup once: {:?}",
+            desk.log
+        );
+        assert_eq!(desk.focus, Some(POPUP));
+        assert!(desk.given_up.is_empty() && desk.ordinary.is_empty());
+    }
+
+    #[test]
+    fn a_kept_target_is_not_activated_again() {
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        desk.arrivals = vec![(4, pick("b"))];
+        drain(&mut desk, &queue, &guard);
+        assert_eq!(desk.pasted, ["a", "b"]);
+        assert_eq!(desk.target_activations, 1, "{:?}", desk.log);
+    }
+
+    #[test]
+    fn a_long_burst_that_keeps_interrupting_is_never_given_up() {
+        // Every handoff is interrupted by the next click for a while (more than MAX_ATTEMPTS
+        // times), but each click brings a pick: nothing is given up, everything arrives in
+        // order once the clicks pause.
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("0"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        // Nine clicks, each taking focus back from the target and bringing a pick.
+        desk.steal_on = (1..=9).collect();
+        desk.pick_on_steal = true;
+        drain(&mut desk, &queue, &guard);
+        assert!(desk.given_up.is_empty(), "given up: {:?}", desk.given_up);
+        assert_eq!(desk.pasted.concat(), "0123456789");
+        assert!(desk.ordinary.is_empty());
+    }
+
+    #[test]
+    fn an_interrupted_paste_waits_only_a_short_pause() {
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        desk.steal_on = vec![1];
+        let started = Instant::now();
+        drain(&mut desk, &queue, &guard);
+        assert_eq!(desk.pasted, ["a"]);
+        // The wait for a pause is real time (the queue's clock): QUIET, not round 2's 150 ms.
+        assert!(
+            started.elapsed() < Duration::from_millis(140),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_late_report_from_the_popup_pastes_the_lost_pick_again() {
+        // Win11Clip B48: the keys reached the popup, and its report came after the worker had
+        // stopped waiting. The pick was lost; now it is pasted again, in order.
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        // The report comes 3 sleeps after the keys: after the worker's wait after them.
+        desk.late_keys_to_popup = vec![1];
+        drain(&mut desk, &queue, &guard);
+        assert_eq!(desk.pasted, ["a"], "{:?}", desk.log);
+        assert_eq!(desk.sends, 2);
+        assert_eq!(desk.focus, Some(POPUP));
+    }
+
+    #[test]
+    fn a_late_report_with_picks_waiting_keeps_the_order() {
+        let guard = AtomicBool::new(false);
+        let queue = PickQueue::new();
+        queue.push(pick("a"));
+        let mut desk = Fake::new(&guard);
+        desk.queue = Some(&queue);
+        desk.late_keys_to_popup = vec![1];
+        // "b" arrives while "a"'s keys are on their way (sleep 4: after them); the report
+        // for "a" comes during "b"'s handoff, before its keys.
+        desk.arrivals = vec![(4, pick("b"))];
+        drain(&mut desk, &queue, &guard);
+        assert_eq!(desk.pasted.concat(), "ab", "{:?}", desk.log);
     }
 }

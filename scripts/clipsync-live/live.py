@@ -264,7 +264,10 @@ token = "{token}"
     (SANDBOX / "phone.toml").write_text(
         member_config(PHONE_ID, "Test phone", free_port(), relay_port, token, key))
     wrapper = SANDBOX / "bin/clipsync"
-    wrapper.write_text(f'#!/bin/sh\nPYTHONPATH="{LAB}" exec python3 -m clipsync.cli "$@"\n')
+    # --slow-cli MS: the command starts this much later, as Python does on a busy laptop.
+    slow = int(os.environ.get("W11C_SLOW_CLI") or 0)
+    pause = f"sleep {slow / 1000:.3f}\n" if slow else ""
+    wrapper.write_text(f'#!/bin/sh\n{pause}PYTHONPATH="{LAB}" exec python3 -m clipsync.cli "$@"\n')
     wrapper.chmod(0o755)
 
     laptop_display, phone_display = xvfb(), xvfb()
@@ -376,7 +379,11 @@ token = "{token}"
     time.sleep(0.5)
     screenshot(laptop_display, "live-popup-after-send")
 
-    # 5. clipsync stops and comes back
+    # 5. picker pastes (Win11Clip B44): nothing reaches the phone, the clipboard and the history
+    #    are as before, and a copy right after still syncs
+    picker_checks(laptop_display, phone_display, bus, laptop_sock)
+
+    # 6. clipsync stops and comes back
     stop("laptop")
     check("clipsync stopping is noticed", wait(lambda: "feed closed" in log_text("app"), 10))
     check("Win11Clip keeps running without clipsync",
@@ -384,6 +391,100 @@ token = "{token}"
     daemon("laptop2", SANDBOX / "laptop.toml", laptop_display, laptop_sock)
     check("clipsync is found again after a restart",
           wait(lambda: log_text("app").count("[clipsync] feed connected") >= 2, 45))
+
+
+def flows_out():
+    """Clips the laptop's clipsync sent, from its feed (live-feed.jsonl)."""
+    try:
+        lines = (OUT / "live-feed.jsonl").read_text().splitlines()
+    except FileNotFoundError:
+        return 0
+    return sum('"event":"flow"' in l.replace(" ", "") and '"dir":"out"' in l.replace(" ", "")
+               for l in lines)
+
+
+def window_xy(display, window):
+    geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window or "0"],
+                              env=base_env(DISPLAY=display), capture_output=True, text=True).stdout
+    values = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
+    return (int(values["X"]), int(values["Y"])) if "X" in values else None
+
+
+# One pick per tab: after a pick, the tab's "recently used" row moves its grid down. Fast
+# bursts of picks are the nested-shell tests' job (scripts/gui-test/flows.py).
+PICKS = [("--symbols", 0), ("--kaomoji", 0), ("--emoji", 0)]
+
+
+def picker_checks(laptop_display, phone_display, bus, laptop_sock):
+    before = b"W11C-LIVE copy before the picks"
+    xclip_set(laptop_display, before)
+    check("a copy before the picks reaches the phone",
+          wait(lambda: xclip_get(phone_display) == before.decode(), 15), xclip_get(phone_display))
+    wait(lambda: find_text(before.decode()), 5)
+    time.sleep(1)
+    history_before = [i["content"].get("data") for i in history()]
+    out_before = flows_out()
+    armed_before = log_text("laptop").count("ignore-next armed")
+    seen_on_phone = set()
+    stop_watch = threading.Event()
+
+    def watch_phone():
+        while not stop_watch.is_set():
+            value = xclip_get(phone_display)
+            if value is not None:
+                seen_on_phone.add(value)
+            time.sleep(0.05)
+
+    watcher = threading.Thread(target=watch_phone, daemon=True)
+    watcher.start()
+    pastes_before = log_text("app").count("[SimulatePaste] Sending Paste")
+    def pastes():
+        return log_text("app").count("[SimulatePaste] Sending Paste")
+
+    for flag, index in PICKS:
+        # Xvfb has no window manager: a show right after a hide is sometimes missed, so a pick
+        # is tried again until the app reports its paste.
+        for _ in range(3):
+            count = pastes()
+            start_app("second-instance", laptop_display, bus, laptop_sock, flag)
+            window = wait(lambda: popup_window(laptop_display), 15)
+            xy = window_xy(laptop_display, window) if window else None
+            if not xy:
+                continue
+            time.sleep(0.8)  # the tab is drawn
+            screenshot(laptop_display, f"live-pick{flag}-{index}")
+            # Grid offsets as in scripts/gui-test/flows.py (EMOJI_FIRST, EMOJI_PITCH).
+            xdotool(laptop_display, "mousemove", str(xy[0] + 33 + 42 * index), str(xy[1] + 169),
+                    "click", "1")
+            # The pick hides the popup (no keep-open on X11); the next pick comes right after,
+            # before this one's clipboard is put back (1 s).
+            if wait(lambda: pastes() > count, 3):
+                wait(lambda: not popup_window(laptop_display), 5)
+                break
+    # Then wait for the restore of the last one.
+    time.sleep(2.5)
+    stop_watch.set()
+    watcher.join(timeout=2)
+    picked = pastes() - pastes_before
+    armed = log_text("laptop").count("ignore-next armed") - armed_before
+    check(f"{picked} picks were pasted (clipsync was told about each write)",
+          picked == len(PICKS) and armed >= picked, f"picks {picked}, armed {armed}")
+    check("no pick reached the phone", seen_on_phone == {before.decode()}, sorted(seen_on_phone))
+    check("the laptop's clipsync sent nothing during the picks", flows_out() == out_before,
+          f"flows out {out_before} -> {flows_out()}")
+    check("the clipboard holds what it held before the picks",
+          xclip_get(laptop_display) == before.decode(), repr(xclip_get(laptop_display)))
+    check("the app put the clipboard back", "[Picks] clipboard put back" in log_text("app"),
+          log_text("app")[-300:])
+    history_after = [i["content"].get("data") for i in history()]
+    check("the history is unchanged by the picks", history_after == history_before,
+          f"{history_before[:4]} -> {history_after[:4]}")
+    # A real copy right after (inside clipsync's 3 s ignore window) must still sync: no
+    # notice may be left armed.
+    after = b"W11C-LIVE copy right after the picks"
+    xclip_set(laptop_display, after)
+    check("a copy right after the picks still syncs",
+          wait(lambda: xclip_get(phone_display) == after.decode(), 15), xclip_get(phone_display))
 
 
 # -- a scripted feed (placeholders) --------------------------------------------------------------

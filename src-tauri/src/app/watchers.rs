@@ -3,6 +3,39 @@
 
 use crate::*;
 
+/// Makes the thumbnails that items from before B43 lack (thumbnail.rs), one item at a time with
+/// the history unlocked meanwhile, then saves and tells the list once.
+pub(crate) fn start_thumbnail_backfill(
+    app: AppHandle,
+    clipboard_manager: Arc<Mutex<ClipboardManager>>,
+) {
+    std::thread::spawn(move || {
+        let todo = clipboard_manager.lock().images_without_thumbs();
+        if todo.is_empty() {
+            return;
+        }
+        let started = std::time::Instant::now();
+        let mut changed = 0;
+        for (id, base64) in todo {
+            let Some((thumb, alpha)) = win11clip_lib::thumbnail::for_stored(&base64) else {
+                continue;
+            };
+            if clipboard_manager.lock().set_thumb(&id, thumb, alpha) {
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            let manager = clipboard_manager.lock();
+            manager.save_history();
+            let _ = app.emit("history-sync", &manager.get_history());
+            println!(
+                "[Thumbnails] {changed} old image items got a thumbnail in {} ms",
+                started.elapsed().as_millis()
+            );
+        }
+    });
+}
+
 /// Follows clipsync's status feed and tells the windows when it changes (clipsync_feed.rs).
 /// Late credits (a device named after its item was added) are stored with the items.
 pub(crate) fn start_clipsync_feed(
