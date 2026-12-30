@@ -6,7 +6,7 @@ computer, Win11Clip uses it in two ways, each with its own setting.
 
 | Setting | Default | What it does | Off means |
 |---|---|---|---|
-| Tell clipsync not to sync pastes | on | `clipsync ignore-next` before each paste from history (`clipsync_notify.rs`, record [2026-12-05-clipsync-ignore-next](experiments/2026-12-05-clipsync-ignore-next.md)) | a paste of an older item is sent to your devices as a new copy |
+| Tell clipsync not to sync pastes | on | `ignore-next` before each paste, over clipsync's control socket (the `clipsync` command when there is no socket or one is configured); `clipsync_notify.rs`, records [2026-12-05-clipsync-ignore-next](experiments/2026-12-05-clipsync-ignore-next.md) and [2026-12-30-round3](experiments/2026-12-30-round3.md) | a paste of an older item, an emoji, symbol or kaomoji is sent to your devices as a new copy |
 | Show clipsync activity | on | follows clipsync's status feed: image placeholders, the device each item came from, Send to devices (`clipsync_feed.rs`, record [2026-12-24-emoji-clipsync](experiments/2026-12-24-emoji-clipsync.md)) | no connection to clipsync's feed at all; nothing below shows |
 
 ## What you see
@@ -25,10 +25,27 @@ computer, Win11Clip uses it in two ways, each with its own setting.
 - **Send to devices.** <kbd>Ctrl</kbd>+click an item, or select it (arrow keys) and press
   <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or choose "Send to devices" in the item's "…" menu (or its
   right-click menu). All three only while clipsync runs; without it the menu has Pin and Delete
-  only and Ctrl+click pastes like a plain click. Win11Clip puts the item on the
-  clipboard (after `ignore-next`, so that write is not also synced as a copy) and asks clipsync
-  to `send` it. clipsync's answer ("sent", "paused: nothing is sent", ...) shows under the item
+  only and Ctrl+click pastes like a plain click. Win11Clip checks that clipsync answers
+  (`status`), puts the item on the clipboard and asks clipsync to `send` it. It no longer runs
+  `ignore-next` first (Win11Clip B45): clipsync's `send` reads the clipboard itself, so the notice
+  was never used up and your next copy within 3 s was not synced. clipsync's answer ("sent", "paused: nothing is sent", ...) shows under the item
   for a moment. The item moves to the top, as after a paste; nothing is pasted.
+
+## Emoji, symbol and kaomoji picks
+
+A pick is pasted through the clipboard (Win11Clip writes it and sends Ctrl+V), but it is not a
+copy, so (Win11Clip B44, [record](experiments/2026-12-30-round3.md)):
+
+- clipsync is told first, over its control socket, and the pick is written only after clipsync
+  answers "armed". Before, Win11Clip ran the `clipsync` command (a Python program, about 70 ms
+  to start) with a 150 ms limit; on a busy laptop the paste went on first, and clipsync, armed
+  too late, sent the pick to your devices.
+- About a second after the last pick of a burst, the clipboard gets back what it held before
+  (text with its formatting, an image, or copied files), again with clipsync told first. If you
+  copied something new in the meantime, that stays. If a pick could not be pasted ("It is on the
+  clipboard"), the pick stays.
+- Neither the pick nor the put-back item is added to the history. Picks no longer replace the
+  PRIMARY selection (middle-click paste) either.
 
 ## How it works
 
@@ -36,7 +53,8 @@ Win11Clip connects to clipsync's control socket (`$CLIPSYNC_CONTROL_SOCKET`, els
 `$XDG_RUNTIME_DIR/clipsync/control.sock`), sends `subscribe` and reads the JSON lines that
 follow: a `snapshot` (devices, names, colours), then `roster`, `flow`, `hub`, `rules` events
 ([status-protocol.md](https://github.com/harshp2008/clipsync-lab/blob/main/docs/design/status-protocol.md)
-in clipsync-lab, part 5). Send to devices uses the same socket (`ignore-next`, then `send`).
+in clipsync-lab, part 5). Send to devices uses the same socket (`status`, then `send`).
+The "this is a paste" notice uses the same socket (`ignore-next`, answered once armed).
 Without the socket, with an old clipsync that does not know `subscribe`, or when clipsync
 stops, the feature is simply off; Win11Clip tries again after 2, 5, 10, then every 30 s.
 
