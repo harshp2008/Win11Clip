@@ -12,6 +12,7 @@ import { SectionHeader } from '../common/SectionHeader'
 import type { Emoji } from '../../services/emojiService'
 
 import { PickerLayout } from '../common/PickerLayout'
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import { CategoryStrip } from '../common/CategoryStrip'
 import { useResponsiveGrid } from '../../hooks/useResponsiveGrid'
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
@@ -19,7 +20,8 @@ import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
 /** Size of each emoji cell */
 const CELL_SIZE = 40
 /** Padding inside the grid container */
-const GRID_PADDING = 12
+// 16, the overlay scrollbar's strip (OverlayScrollbar.tsx), on both sides.
+const GRID_PADDING = 16
 
 interface EmojiCellProps {
   emoji: Emoji
@@ -314,6 +316,7 @@ export function EmojiPicker({ isDark, opacity, keepOpen = true }: EmojiPickerPro
           dimensions.height > 0 && (
             <div
               ref={mainGridContainerRef}
+              className="relative"
               role="grid"
               aria-label="Emoji grid"
               style={{ height: dimensions.height }}
@@ -326,7 +329,7 @@ export function EmojiPicker({ isDark, opacity, keepOpen = true }: EmojiPickerPro
                 rowHeight={CELL_SIZE}
                 defaultHeight={dimensions.height}
                 defaultWidth={dimensions.width}
-                className="scrollbar-win11"
+                className="scrollbar-overlay"
                 style={{ overflowX: 'hidden', overflowY: 'scroll' }}
                 cellProps={{
                   emojis: filteredEmojis,
@@ -340,6 +343,7 @@ export function EmojiPicker({ isDark, opacity, keepOpen = true }: EmojiPickerPro
                 }}
                 cellComponent={EmojiGridCell}
               />
+              <OverlayScrollbar host={mainGridContainerRef} isDark={isDark} />
             </div>
           )
         )}

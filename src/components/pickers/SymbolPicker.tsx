@@ -11,6 +11,7 @@ import { SectionHeader } from '../common/SectionHeader'
 import type { SymbolItem } from '../../services/symbolService'
 
 import { PickerLayout } from '../common/PickerLayout'
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import { CategoryStrip } from '../common/CategoryStrip'
 import { useResponsiveGrid } from '../../hooks/useResponsiveGrid'
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
@@ -18,7 +19,8 @@ import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation'
 /** Size of each symbol cell */
 const CELL_SIZE = 40
 /** Padding inside the grid container */
-const GRID_PADDING = 12
+// 16, the overlay scrollbar's strip (OverlayScrollbar.tsx), on both sides.
+const GRID_PADDING = 16
 
 interface SymbolCellProps {
   symbol: SymbolItem
@@ -299,6 +301,7 @@ export function SymbolPicker({ isDark, opacity, keepOpen = true }: SymbolPickerP
           dimensions.height > 0 && (
             <div
               ref={mainGridContainerRef}
+              className="relative"
               role="grid"
               aria-label="Symbol grid"
               style={{ height: dimensions.height }}
@@ -311,7 +314,7 @@ export function SymbolPicker({ isDark, opacity, keepOpen = true }: SymbolPickerP
                 rowHeight={CELL_SIZE}
                 defaultHeight={dimensions.height}
                 defaultWidth={dimensions.width}
-                className="scrollbar-win11"
+                className="scrollbar-overlay"
                 style={{ overflowX: 'hidden', overflowY: 'scroll' }}
                 cellProps={{
                   symbols: filteredSymbols,
@@ -325,6 +328,7 @@ export function SymbolPicker({ isDark, opacity, keepOpen = true }: SymbolPickerP
                 }}
                 cellComponent={SymbolGridCell}
               />
+              <OverlayScrollbar host={mainGridContainerRef} isDark={isDark} />
             </div>
           )
         )}

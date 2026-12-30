@@ -25,6 +25,7 @@ import { useRenderingEnv } from './hooks/useRenderingEnv'
 import type { ActiveTab, UserSettings } from './types/clipboard'
 import { ClipboardTab } from './components/clipboard/ClipboardTab'
 import { FOCUS_FIRST_ITEM_EVENT } from './components/clipboard/ClipboardTab'
+import { OverlayScrollbar } from './components/OverlayScrollbar'
 
 /**
  * Applies background opacity CSS variables based on user settings
@@ -107,6 +108,7 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
   // Refs for focus management
   const tabBarRef = useRef<TabBarRef>(null)
   const contentContainerRef = useRef<HTMLDivElement>(null)
+  const contentHostRef = useRef<HTMLDivElement>(null)
 
   // Load initial settings and set up listener for changes
   useEffect(() => {
@@ -322,6 +324,9 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
     }
   }
 
+  // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
+  const pickerTab = activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
+
   // Don't render until settings are loaded to prevent FOUC
   if (!settingsLoaded) {
     return null
@@ -350,22 +355,19 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
         tertiaryOpacity={tertiaryOpacity}
       />
 
-      {/* Scrollable content area */}
-      <div
-        ref={contentContainerRef}
-        // A new scroll box, with the theme in its own class, when the theme changes: WebKit
-        // keeps the scrollbar style it made the box with (index.css, scrollbar-dark).
-        key={isDark ? 'dark' : 'light'}
-        className={clsx(
-          'flex-1',
-          // The picker tabs scroll inside their own grids; only the clipboard tab scrolls here
-          activeTab === 'emoji' || activeTab === 'kaomoji' || activeTab === 'symbols'
-            ? 'overflow-hidden'
-            : 'overflow-y-auto scrollbar-win11',
-          isDark && 'scrollbar-dark'
-        )}
-      >
-        {renderContent()}
+      {/* Scrollable content area: the scroll box is the first child of its host, for the
+          overlay scrollbar (OverlayScrollbar.tsx) drawn in the rows' 12 px right inset. */}
+      <div ref={contentHostRef} className="relative flex-1 min-h-0">
+        <div
+          ref={contentContainerRef}
+          className={clsx(
+            'h-full',
+            pickerTab ? 'overflow-hidden' : 'overflow-y-auto scrollbar-overlay'
+          )}
+        >
+          {renderContent()}
+        </div>
+        {!pickerTab && <OverlayScrollbar host={contentHostRef} isDark={isDark} />}
       </div>
 
       {pickerNotice && (
