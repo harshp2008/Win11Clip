@@ -27,6 +27,7 @@ Most Linux clipboard managers either fall back to centering on screen, break ent
 | :--- | :--- |
 | **🎯 Native Cursor Snapping** | Spawns precisely adjacent to your active mouse cursor across multiple monitors instead of defaulting to screen center. |
 | **🛡️ Focus Stealing Bypass** | Communicates with GNOME Shell over D-Bus to prevent Mutter focus toasts ("Window is ready") and capture keyboard focus instantly. |
+| **📝 Formatting kept** | Rich text pastes with its bold, links and tables where the target takes them (Settings: "Keep formatting when pasting"; off pastes plain text). |
 | **📌 Pinned Items** | Keep critical code snippets, tokens, and templates pinned permanently at the top. |
 | **🤩 Searchable Emoji Picker** | Full emoji keyboard with direct paste integration. On Wayland the emoji, symbol and kaomoji pickers stay open after a paste, so you can place several in a row, as fast as you click (Settings: "Keep the picker open"). |
 | **🖼️ Windows 11 layout** | A 360 × 400 popup like Win+V; image items show the picture across the item with its size, from a small thumbnail; a thin scrollbar that grows on hover. |
@@ -218,7 +219,7 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 
 ## ⚠️ Known limits
 
-- **Rich text pastes as plain text:** the formatting of a copied rich-text item is lost on paste.
+- **Formatting lasts while Win11Clip runs:** after it quits, GNOME keeps only the plain text of the last rich text it put on the clipboard.
 - **Very large text:** a copied text over about 16 MB cannot be put back on the clipboard on X11 or GNOME. Pictures have no such limit.
 - **Very large pictures:** a picture over 64 MB as PNG is stored scaled down (the item says from what size). Unpinned pictures take up to 512 MB of disk; the oldest go first.
 - **Without a clipboard manager** (a bare X11 session), a picture pasted from history leaves the clipboard when Win11Clip quits. GNOME keeps it.
@@ -261,12 +262,16 @@ make dev
 Tests (none of them touch your clipboard, history, settings or desktop):
 
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
-- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (44 scenarios), and `layout.py` the row, menu, scrollbar and image row layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
-- `npm run test:unit` runs the frontend's pure logic tests (`node --test`, nothing to install).
+- `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (46 scenarios), and `layout.py` the row, menu, scrollbar and image row layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
+- `npm run test:unit` runs the frontend's pure logic tests (`node --test` on Node 22.18 or newer, nothing to install).
 - `scripts/real-session/run.py` tries a separate, fenced-off test instance on your real GNOME session, only while nobody uses it: [docs/testing/real-session.md](docs/testing/real-session.md).
 - `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
 
-- `scripts/test-*.sh` check the installer and shortcut setup in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.
+- `scripts/test-*.sh` check the installer, shortcut setup and extension deploy scripts in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.
+
+CI runs the lint, the Rust and frontend unit tests, the deploy script test, the package build and a security audit on every pull request (documentation-only ones skip the tests and the build).
+
+While working on the GNOME extension, `scripts/deploy-extension.sh` copies it over the copy GNOME Shell loads; log out and in to run the new code.
 
 How the code is laid out, how a paste works, and where to change what: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

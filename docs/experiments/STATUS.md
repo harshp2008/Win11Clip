@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-31 (big images).
+Updated 2026-12-31 (small bugs and CI).
 
 **What runs on Harsh's laptop** (checked 31 Dec, 01:30 IST): the `win11clip` 0.7.6 package
 (dpkg, 6 Dec) with its binary replaced on 30 Dec 13:44 by the `feat/send-ctrl` build
@@ -17,7 +17,8 @@ Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosi
 [2026-12-25-layout-research.md](2026-12-25-layout-research.md) and
 [2026-12-30-round3.md](2026-12-30-round3.md) and
 [2026-12-30-send-ctrl.md](2026-12-30-send-ctrl.md) and
-[2026-12-31-big-images.md](2026-12-31-big-images.md).
+[2026-12-31-big-images.md](2026-12-31-big-images.md) and
+[2026-12-31-small-bugs.md](2026-12-31-small-bugs.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -77,6 +78,12 @@ other things.
       is kept (B62); the Super+V helper no longer loads it (B63). With 40 MB and 10 MB pictures
       the peak (PSS, whole process tree) went from 2115 MB to 475 MB. Record:
       [2026-12-31-big-images.md](2026-12-31-big-images.md)
+- [x] 2026-12-31, branch `fix/small-bugs-ci` (on `fix/big-images`, PR #27, not installed): the
+      extension deploy script writes the copy GNOME loads (B26); the Adaptive Dock test no
+      longer depends on the machine (B27); setting "Keep formatting when pasting", with rich
+      text proven to arrive through GNOME (B22); regression checks for B24 and B25; CI runs the
+      Rust, frontend and deploy script tests, also on stacked pull requests. Record:
+      [2026-12-31-small-bugs.md](2026-12-31-small-bugs.md)
 
 ## TO-DO
 
@@ -105,13 +112,14 @@ other things.
       `journalctl --user -b -t io.github.harshp2008.win11clip.desktop --no-pager -n 40`
       right away
 - [ ] B21: a paste marker file is no longer needed for clipsync; decide whether to drop it
-- [ ] Keep formatting when pasting rich text
+- [ ] Try rich text once on your desktop with a build from `fix/small-bugs-ci` (steps in the
+      small-bugs record)
 - [ ] Text over about 16 MB still cannot be written to the clipboard on X11 and GNOME (arboard;
       the own INCR owner of `x11_image.rs` could serve text too)
 - [ ] Intermittent GUI scenarios: of three full `flows.py` runs on 31 Dec, one failed
       `emoji_multi`, one `tab_first_frame`, the third passed 44 of 44; each of the two passed
       alone (3 of 3; 4 of 4, also on the base build)
-- [ ] Run `cargo test` and the GUI harness in CI
+- [ ] Run the GUI harness and the other `scripts/test-*.sh` in CI
 
 ## BUGS
 
@@ -119,12 +127,12 @@ other things.
 |---|---|---|
 | B20 | partly fixed | "Paste does not paste". Terminal case fixed; no failure reproduced in GUI apps |
 | B21 | fixed in `d58d33c` | Win11Clip's re-set of an old item looks like a new copy to clipsync |
-| B22 | open | Rich text loses formatting after paste (only `text/plain` survives) |
+| B22 | fixed by `89835a9`, proven and made a setting in `9312bfc`, not installed | Rich text loses formatting after paste (only `text/plain` survives) |
 | B23 | fixed in `3620858`, `687c960`, not installed | Images over about 16 MB silently never reached the clipboard: arboard writes in one X request. Now an own selection owner with INCR |
 | B24 | fixed in `ef49934` | Target window never saved on the Super+V path |
 | B25 | fixed by B24 | Emoji, symbol and kaomoji cannot paste into terminals |
-| B26 | open | `scripts/deploy-extension.sh` (was `deploy_extension.sh` at the root) copies to a different path than the one in use |
-| B27 | open | `test_is_adaptive_dock_installed` depends on the machine |
+| B26 | fixed in `86066be` | `scripts/deploy-extension.sh` (was `deploy_extension.sh` at the root) copies to a different path than the one in use |
+| B27 | fixed in `ccdc7e0` | `test_is_adaptive_dock_installed` depends on the machine |
 | B28 | fixed in `bb36abb` | Super+V while a picker is open: Enter does not paste the first item |
 | B29 | closed: removed at Harsh's request (2026-12-24, this branch) | Setting "Close on Background Typing" was read nowhere (did nothing) |
 | B30 | fixed in `c32934f` | Clicking another window does not close the popup once the pointer was over it |
