@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-30.
+Updated 2026-12-30 (send-ctrl).
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
@@ -9,7 +9,8 @@ Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosi
 [2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
 [2026-12-24-ux-round2.md](2026-12-24-ux-round2.md) and
 [2026-12-25-layout-research.md](2026-12-25-layout-research.md) and
-[2026-12-30-round3.md](2026-12-30-round3.md).
+[2026-12-30-round3.md](2026-12-30-round3.md) and
+[2026-12-30-send-ctrl.md](2026-12-30-send-ctrl.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -56,6 +57,13 @@ other things.
       popup 360 × 400, image rows without the icon, a full-width frame, the size in the footer
       (B42), thumbnails (B43); the window list is read when a title holds an apostrophe (B51).
       Record: [2026-12-30-round3.md](2026-12-30-round3.md)
+- [x] 2026-12-30, branch `feat/send-ctrl` (on `fix/round3`, not installed): Send flow B, hold
+      Ctrl to send, as Harsh picked ("People rarely use the send feature so less space it takes
+      on usually is better"): while clipsync runs and Ctrl is held, the hovered (or selected)
+      row is outlined and tinted, its "…" shows a send icon, a click sends; the progress is the
+      icon, the words ("Sent to Pixel") are in the bottom notice; no row moves (B53 fixed: a
+      send moved the item to the top). Without clipsync nothing changes. Record:
+      [2026-12-30-send-ctrl.md](2026-12-30-send-ctrl.md)
 
 ## TO-DO
 
@@ -70,7 +78,10 @@ other things.
       found; the ux-round2 record says what was checked). Start it (`win11clip &`) or install
       the build below, whose third step starts it.
 - [ ] (Superseded by the round 3 build, which includes it) the ux-round2 build
-- [ ] Pick a Send flow (A, B, both or neither) from [../design/send-flow-2026-12.md](../design/send-flow-2026-12.md)
+- [ ] Try the Send flow B build (`feat/send-ctrl`, sha256 in the send-ctrl record and the PR,
+      `scripts/install-test-build.sh`): with clipsync running, hold Ctrl over an item, click;
+      Ctrl+Enter; the "…" menu entry; then with clipsync stopped (`systemctl --user stop
+      clipsync-daemon`, `start` afterwards): holding Ctrl shows nothing and a click pastes
 - [ ] A rare single old frame on a show under heavy load (1 in 18 at load 7 to 12): find which
       reveal lets it through (ux-round2 record, To do); real-session `picks` scenario
 - [ ] clipsync side: put the image announce on the status feed (`incoming` event, shape in the
@@ -122,3 +133,5 @@ other things.
 | B50 | fixed in `67531ce`, not installed | A press within 5 px of the popup's edge starts tao's resize and takes the pointer; the scrollbar sat there, so a drag on it did nothing |
 | B51 | fixed in `797e2c4`, not installed | A window title with an apostrophe (a Steam game on Harsh's desktop) made gdbus print the window list in double quotes with `\"`; it was not read, so keep-open pastes found no target or popup |
 | B52 | open | The emoji tab's first show after start was revealed by the 300 ms fallback (painted at 332 ms) on the real session, 1 of 16 shows |
+| B53 | fixed in `1bd0674`, not installed | Send to devices moved the item to the top of the list (as a paste does) while the popup stayed open, so every row under the pointer moved and a second Ctrl+click landed on another item |
+| B54 | fixed in `1bd0674` (never shipped) | Send flow B's first build: WebKitGTK gives the keyup of Ctrl itself `ctrlKey: true`, so releasing Ctrl did not end send mode until the popup lost focus |
