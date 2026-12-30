@@ -5,11 +5,16 @@
 //! transfer in pieces that was dropped half way; the owner then answered nobody, so the picture
 //! neither entered the history nor pasted anywhere (Win11Clip B60). So the app reads only what
 //! is offered.
+//!
+//! The same connection counts changes of the clipboard's owner (XFixes), so the history watcher
+//! reads a picture once per copy instead of taking it through the X server twice a second.
 
 use std::os::fd::AsRawFd;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
+use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, Window, WindowClass,
 };
@@ -48,7 +53,12 @@ struct Reader {
     conn: RustConnection,
     window: Window,
     atoms: Atoms,
+    /// Whether the server tells this connection about new owners.
+    watching: bool,
 }
+
+/// Goes up with every new owner, and with every new connection (which may have missed some).
+static CHANGES: AtomicU64 = AtomicU64::new(1);
 
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 
@@ -71,11 +81,37 @@ impl Reader {
         )
         .ok()?;
         let atoms = Atoms::new(&conn).ok()?.reply().ok()?;
+        let watching = conn
+            .xfixes_query_version(5, 0)
+            .ok()
+            .and_then(|version| version.reply().ok())
+            .is_some()
+            && conn
+                .xfixes_select_selection_input(
+                    window,
+                    atoms.CLIPBOARD,
+                    SelectionEventMask::SET_SELECTION_OWNER
+                        | SelectionEventMask::SELECTION_WINDOW_DESTROY
+                        | SelectionEventMask::SELECTION_CLIENT_CLOSE,
+                )
+                .ok()
+                .is_some_and(|request| request.check().is_ok());
+        CHANGES.fetch_add(1, Ordering::Relaxed);
         Some(Self {
             conn,
             window,
             atoms,
+            watching,
         })
+    }
+
+    /// The next event, counting owner changes on the way.
+    fn next_event(&self) -> Option<Option<Event>> {
+        let event = self.conn.poll_for_event().ok()?;
+        if matches!(event, Some(Event::XfixesSelectionNotify(_))) {
+            CHANGES.fetch_add(1, Ordering::Relaxed);
+        }
+        Some(event)
     }
 
     /// The owner's target atoms, `Some(empty)` without an owner, `None` when it does not say.
@@ -102,7 +138,7 @@ impl Reader {
         self.conn.flush().ok()?;
         let end = Instant::now() + TIMEOUT;
         loop {
-            while let Some(event) = self.conn.poll_for_event().ok()? {
+            while let Some(event) = self.next_event()? {
                 if let Event::SelectionNotify(event) = event {
                     if event.property == x11rb::NONE {
                         return None;
@@ -148,10 +184,9 @@ impl Reader {
     }
 }
 
-/// What the clipboard offers now. `None` when that cannot be told: on a data-control compositor
-/// (arboard asks for offered types only there), without an X server, or when the owner does not
-/// answer. Then read as usual.
-pub fn offered() -> Option<Formats> {
+/// Runs `ask` on the shared connection, made on first use. A connection that did not answer is
+/// dropped: a late answer must not be taken for the next one.
+fn with_reader<T>(ask: impl FnOnce(&Reader) -> Option<T>) -> Option<T> {
     if crate::clipboard_image::data_control() {
         return None;
     }
@@ -159,12 +194,27 @@ pub fn offered() -> Option<Formats> {
     if reader.is_none() {
         *reader = Reader::connect();
     }
-    let formats = reader.as_ref()?.formats();
-    if formats.is_none() {
-        // A late answer must not be taken for the next one.
+    let answer = ask(reader.as_ref()?);
+    if answer.is_none() {
         *reader = None;
     }
-    formats
+    answer
+}
+
+/// A number that stays the same while the clipboard has the same owner with the same content:
+/// every copy sets the owner again. `None` when that cannot be told.
+pub fn change_count() -> Option<u64> {
+    with_reader(|reader| {
+        while reader.next_event()?.is_some() {}
+        Some(reader.watching.then(|| CHANGES.load(Ordering::Relaxed)))
+    })?
+}
+
+/// What the clipboard offers now. `None` when that cannot be told: on a data-control compositor
+/// (arboard asks for offered types only there), without an X server, or when the owner does not
+/// answer. Then read as usual.
+pub fn offered() -> Option<Formats> {
+    with_reader(Reader::formats)
 }
 
 /// Whether reading this kind is worth asking the owner for (yes when it cannot be told).

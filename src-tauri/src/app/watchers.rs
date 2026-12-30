@@ -103,6 +103,8 @@ pub(crate) fn start_clipboard_watcher(
     std::thread::spawn(move || {
         let mut last_text_hash: Option<u64> = None;
         let mut last_image_hash: Option<u64> = None;
+        // The clipboard owner the picture was last read from.
+        let mut image_read_at: Option<u64> = None;
         let mut cleanup_counter = 0;
 
         loop {
@@ -126,6 +128,8 @@ pub(crate) fn start_clipboard_watcher(
             // Only what the owner offers is asked for (clipboard_formats.rs): asking `xclip`
             // for text while it holds a large picture leaves it answering nobody
             // (Win11Clip B60).
+            // Asked first: a change during the reads below is then seen on the next turn.
+            let change = clipboard_formats::change_count();
             let formats = clipboard_formats::offered();
 
             // Text
@@ -163,10 +167,13 @@ pub(crate) fn start_clipboard_watcher(
             // through the X server each time.
             if win11clip_lib::x11_image::offered().is_some() {
                 manager.forget_pasted_image();
+            } else if change.is_some() && change == image_read_at {
+                // Read already, and nothing was copied since.
             } else if let Some(Ok(Some((image_data, hash)))) =
                 clipboard_formats::may_have(formats, |f| f.image)
                     .then(|| manager.get_current_image())
             {
+                image_read_at = change;
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;

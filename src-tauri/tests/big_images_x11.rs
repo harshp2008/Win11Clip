@@ -190,6 +190,15 @@ fn large_pictures_reach_the_clipboard() {
         })
     );
 
+    // One number per copy, so the watcher reads a picture once (and not twice a second).
+    let at = clipboard_formats::change_count().expect("XFixes on Xvfb");
+    assert_eq!(clipboard_formats::offered().map(|f| f.image), Some(true));
+    assert_eq!(clipboard_formats::change_count(), Some(at));
+    clipboard_image::set_png(&Png::Bytes(bytes.clone().into())).unwrap();
+    wait_for("the new owner to be noticed", || {
+        clipboard_formats::change_count() != Some(at)
+    });
+
     // Another program takes the clipboard: the offer ends.
     let mut xclip = Command::new("xclip")
         .args(["-selection", "clipboard", "-i"])
