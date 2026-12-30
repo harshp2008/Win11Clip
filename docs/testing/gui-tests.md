@@ -48,6 +48,7 @@ Each scenario gets its own shell, app, target window and empty app data.
 | `text_click`, `text_enter` | a history text item pastes by click and by Enter; the popup hides; one `clipsync ignore-next` |
 | `rich_paste` | a rich text item arrives with its `text/html`, through Mutter (Win11Clip B22) |
 | `rich_paste_plain` | with "Keep formatting when pasting" off, no `text/html` is offered |
+| `formatting_switch` | turning it off in the Settings window counts at once, without a restart |
 | `image_click` | a history image pastes (the target reads an 8x6 PNG) |
 | `big_image_click` | an old history (picture inside `history.json`) with a PNG over 16 MiB: it is backed up, the picture moves into a file byte for byte, and a click pastes it (Win11Clip B23, B59) |
 | `big_image_copy` | `xclip` copies a PNG over 16 MiB: it enters the history as a file with a thumbnail, `history.json` stays small, and after another copy a click pastes it (B59, B60) |

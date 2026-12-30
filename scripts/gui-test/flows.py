@@ -246,6 +246,35 @@ def rich_paste_plain(f: Flow):
     f.check("no HTML offered", f.t.html() == "", repr(f.t.html()))
 
 
+def formatting_switch(f: Flow):
+    """Turning "Keep formatting when pasting" off in Settings counts at once, without a restart."""
+    f.start(history=RICH_HISTORY)
+    f.s.spawn("settings", [str(SANDBOX / "bin/win11clip-bin"), "--settings"])
+    wait_for(lambda: (f.s.window("Settings - Win11Clip") or {}).get("w"), 10, "Settings")
+    window = f.s.window("Settings - Win11Clip")
+    at = lambda dx, dy: (window["x"] + dx, window["y"] + dy)
+    time.sleep(2)
+    f.s.scroll(*at(240, 313), 3)
+    time.sleep(0.8)
+    f.s.shot("formatting_switch")
+    f.s.click(*at(411, 401))
+    settings = CONFIG / "user_settings.json"
+    try:
+        wait_for(lambda: json.loads(settings.read_text()).get("keep_formatting_on_paste") is False, 3, "save")
+    except TimeoutError:
+        pass
+    f.check("the switch saves the setting off",
+            json.loads(settings.read_text()).get("keep_formatting_on_paste") is False, settings.read_text())
+    f.s.click(*at(408, 532))  # Done
+    time.sleep(0.8)
+    f.t.focus()
+    f.open("clipboard")
+    f.s.key(KEY_ENTER)
+    f.check("plain text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-rich"), f.t.text())
+    time.sleep(1.0)
+    f.check("no HTML, without a restart", f.t.html() == "", repr(f.t.html()))
+
+
 def image_click(f: Flow):
     f.start()
     f.open("clipboard")
@@ -1166,7 +1195,7 @@ def image_file_gone_says_so(f: Flow):
 
 
 SCENARIOS = {fn.__name__: fn for fn in [
-    text_click, text_enter, rich_paste, rich_paste_plain, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
+    text_click, text_enter, rich_paste, rich_paste_plain, formatting_switch, image_click, big_image_click, big_image_copy, image_file_gone_says_so, terminal_shift, open_and_escape, click_away, drag_handle, tab_switch, tab_click,
     emoji_single, emoji_multi, emoji_same_twice, emoji_keyboard, emoji_terminal,
     emoji_then_history, emoji_setting_off, reopen_after_keep_open,
     emoji_multi_classless, click_away_classless, emoji_rapid_varied, emoji_rapid_30ms,
