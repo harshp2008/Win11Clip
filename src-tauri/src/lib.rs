@@ -47,6 +47,7 @@ pub mod show_debug;
 pub mod spawn_at_path;
 pub mod theme_manager;
 pub mod thumbnail;
+pub mod tile_order;
 pub mod user_settings;
 pub mod window_position;
 pub mod x11_image;

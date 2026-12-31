@@ -6,6 +6,7 @@
 //! B59). History files from before are moved over when loaded, after a backup.
 
 use crate::image_store::{self, Png, Store};
+use crate::tile_order::{self, TileKey};
 use arboard::{Clipboard, ImageData};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,10 @@ pub struct ClipboardItem {
     /// history files and for local copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::clipsync_feed::ItemSource>,
+    /// The incoming-image tile this item took the place of (tile_order.rs): later tiles sort
+    /// against it by the sender's order. Absent for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<crate::tile_order::TileKey>,
 }
 
 impl ClipboardItem {
@@ -179,6 +184,7 @@ impl ClipboardItem {
             pinned: false,
             preview,
             source: None,
+            slot: None,
         }
     }
 
@@ -221,6 +227,8 @@ pub struct ClipboardManager {
     max_history_size: usize,
     /// See [`ClipboardManager::set_next_source`].
     next_source: Option<crate::clipsync_feed::ItemSource>,
+    /// The tile the next added item replaces ([`Self::set_next_slot`]).
+    next_slot: Option<TileKey>,
     /// The "Keep formatting when pasting" setting.
     keep_formatting: bool,
 }
@@ -259,6 +267,7 @@ impl ClipboardManager {
             max_unpinned_bytes: image_store::MAX_UNPINNED_BYTES,
             max_history_size: max_size,
             next_source: None,
+            next_slot: None,
             keep_formatting: true,
         }
     }
@@ -617,9 +626,16 @@ impl ClipboardManager {
         self.next_source = source;
     }
 
+    /// The incoming-image tile the next added item replaces, if any: the item goes where the
+    /// tile was (tile_order.rs), not to the top. Used up like [`Self::set_next_source`].
+    pub fn set_next_slot(&mut self, slot: Option<crate::tile_order::TileKey>) {
+        self.next_slot = slot;
+    }
+
     /// Add text content to history, with optional HTML for rich text
     pub fn add_text(&mut self, text: String, html: Option<String>) -> Option<ClipboardItem> {
         let source = self.next_source.take();
+        let slot = self.next_slot.take();
         if self.should_skip_text(&text) {
             return None;
         }
@@ -650,7 +666,7 @@ impl ClipboardManager {
             _ => ClipboardItem::new_text(text),
         };
         item.source = source;
-        self.insert_item(item.clone());
+        let item = self.insert_item(item, slot);
 
         self.last_added_text_hash = Some(text_hash);
 
@@ -661,6 +677,7 @@ impl ClipboardManager {
     /// picture goes into a file; one over the size limit is stored scaled down.
     pub fn add_image(&mut self, image_data: ImageData<'_>, hash: u64) -> Option<ClipboardItem> {
         let source = self.next_source.take();
+        let slot = self.next_slot.take();
         if self.should_skip_image(hash) {
             return None;
         }
@@ -706,8 +723,7 @@ impl ClipboardManager {
         item.id = id;
         item.source = source;
 
-        self.insert_item(item.clone());
-        Some(item)
+        Some(self.insert_item(item, slot))
     }
 
     // --- State Management Helpers ---
@@ -785,20 +801,44 @@ impl ClipboardManager {
         }
     }
 
-    fn insert_item(&mut self, item: ClipboardItem) {
+    /// Puts a new item at the top of the unpinned items, or, when it replaces an incoming-image
+    /// tile (`slot`), where that tile was (tile_order.rs). Returns the item as stored.
+    fn insert_item(&mut self, mut item: ClipboardItem, slot: Option<TileKey>) -> ClipboardItem {
         // Insert after pinned items (first non-pinned slot)
         // If all items are pinned, insert at the end to preserve pinned ordering
-        let insert_pos = self
+        let first_unpinned = self
             .history
             .iter()
             .position(|i| !i.pinned)
             .unwrap_or(self.history.len());
-        self.history.insert(insert_pos, item);
+        let insert_pos = match &slot {
+            Some(key) => {
+                let unpinned = self.history[first_unpinned..]
+                    .iter()
+                    .map(|i| (i.timestamp.timestamp_millis(), i.slot.as_ref()));
+                let at = first_unpinned + tile_order::position(unpinned, key);
+                // Its time stays between its neighbours', so a list sorted by time (unpin does
+                // that) keeps the order.
+                let newest = (at > first_unpinned).then(|| self.history[at - 1].timestamp);
+                let oldest = self.history.get(at).map(|i| i.timestamp);
+                if let Some(newest) = newest {
+                    item.timestamp = item.timestamp.min(newest);
+                }
+                if let Some(oldest) = oldest {
+                    item.timestamp = item.timestamp.max(oldest);
+                }
+                at
+            }
+            None => first_unpinned,
+        };
+        item.slot = slot;
+        self.history.insert(insert_pos, item.clone());
 
         // Trim history
         self.enforce_history_limit();
         self.enforce_image_budget();
         self.save_history();
+        item
     }
 
     /// Enforce the configured history size. Returns true if trimming occurred.

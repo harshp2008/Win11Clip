@@ -73,19 +73,25 @@ pub(crate) fn start_clipsync_feed(
     });
 }
 
-/// The device a new clipboard item of `kind` came from, if clipsync just delivered one.
+/// The device a new clipboard item of `kind` came from, if clipsync just delivered one, and
+/// the tile it replaces (the item then goes in the tile's place, tile_order.rs).
 pub(crate) fn claim_source(
     app: &AppHandle,
     feed: &Mutex<Feed>,
     kind: FeedKind,
-) -> Option<clipsync_feed::ItemSource> {
+) -> Option<clipsync_feed::Claimed> {
     let mut feed = feed.lock();
     let shown_before = feed.view().pending.len();
-    let source = feed.claim(kind, std::time::Instant::now());
-    if let Some(source) = &source {
+    let source = feed.claim_tile(kind, std::time::Instant::now());
+    if let Some(claimed) = &source {
         println!(
-            "[clipsync] new {kind:?} item came from {}",
-            source.device_id
+            "[clipsync] new {kind:?} item came from {}{}",
+            claimed.source.device_id,
+            if claimed.slot.is_some() {
+                ", in its tile's place"
+            } else {
+                ""
+            }
         );
     }
     if feed.view().pending.len() != shown_before {
@@ -109,7 +115,10 @@ fn log_tiles(view: &clipsync_feed::View) {
     let mut last = LAST.lock();
     if *last != tiles {
         *last = tiles;
-        println!("[clipsync] placeholders: {} arriving, {} failed", tiles.0, tiles.1);
+        println!(
+            "[clipsync] placeholders: {} arriving, {} failed",
+            tiles.0, tiles.1
+        );
     }
 }
 
@@ -165,9 +174,10 @@ pub(crate) fn start_clipboard_watcher(
 
                         // Try to get HTML content for rich text support
                         let html = manager.get_current_html();
-                        let source = claim_source(&app, &feed, FeedKind::Text);
-                        let credited = source.as_ref().map(|s| s.device_id.clone());
-                        manager.set_next_source(source);
+                        let claimed = claim_source(&app, &feed, FeedKind::Text);
+                        let credited = claimed.as_ref().map(|c| c.source.device_id.clone());
+                        manager.set_next_slot(claimed.as_ref().and_then(|c| c.slot.clone()));
+                        manager.set_next_source(claimed.map(|c| c.source));
 
                         if let Some(item) = manager.add_text(text, html) {
                             feed.lock().note_item(
@@ -197,9 +207,10 @@ pub(crate) fn start_clipboard_watcher(
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
-                    let source = claim_source(&app, &feed, FeedKind::Image);
-                    let credited = source.as_ref().map(|s| s.device_id.clone());
-                    manager.set_next_source(source);
+                    let claimed = claim_source(&app, &feed, FeedKind::Image);
+                    let credited = claimed.as_ref().map(|c| c.source.device_id.clone());
+                    manager.set_next_slot(claimed.as_ref().and_then(|c| c.slot.clone()));
+                    manager.set_next_source(claimed.map(|c| c.source));
                     if let Some(item) = manager.add_image(image_data, hash) {
                         feed.lock().note_item(
                             &item.id,
