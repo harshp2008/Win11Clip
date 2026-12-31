@@ -56,9 +56,6 @@ whichever is on top". Since that was written, `fix/small-bugs-ci` (PR #27) was s
       (`d42e125`); their ignore-next checks fixed for B74 (`2c68429`)
 - [x] `scripts/test-suite.sh` (`1ed94c8`); docs, README, ARCHITECTURE, STATUS, release notes
       (`6909989`)
-
-## To do
-
 - [x] The full suite in every clipsync state, with reruns (see "Tests")
 - [x] Screenshots light and dark into `docs/img/incoming-tiles/` (`f24a011`)
 
