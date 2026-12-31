@@ -47,11 +47,21 @@ whichever is on top". Since that was written, `fix/small-bugs-ci` (PR #27) was s
       `e597f09`; B76 (rows move up and back on landing) fixed `643735c`; the live test split
       into resumable cases with results on disk as they come (`87f3a2c`)
 
+- [x] B78 (a scrolled list jumped to the top at every new item) fixed `ff9b75e`
+- [x] `--tiles` 45/45 in dark and light (builds `dabe7b2a…` and `ca176722…`); real clipsync
+      daemons (clipsync-lab PR #15 at `093fc24`): live 30/30, big image 11/11
+- [x] Settings without clipsync checked live (`--optional`: 37/37 not linked, 33/33 linked),
+      "Set up clipsync" asks first and opens nothing in the test (fake opener)
+- [x] GUI scenarios run in any clipsync state (`--clipsync`), results on disk, `--resume`
+      (`d42e125`); their ignore-next checks fixed for B74 (`2c68429`)
+- [x] `scripts/test-suite.sh` (`1ed94c8`); docs, README, ARCHITECTURE, STATUS, release notes
+      (`6909989`)
+
 ## To do
 
-- [ ] Parts 4 and 8: tests (one, three out of order, big, failure, timeout, two senders;
-      absent, stopped, linked; link, unlink, relink), screenshots light and dark
-- [ ] Docs, README, STATUS, PR
+- [ ] The full suite in every clipsync state: exact counts (running, see "Tests")
+- [ ] Screenshots light and dark into `docs/img/incoming-tiles/`
+- [ ] Push, draft PR on PR #27, report, tracker, cleanup
 
 ## clipsync absent and stopped (part 6, before any change)
 
@@ -77,6 +87,9 @@ clipsync (Send flow B gated it already). So the hard dependency was only the pas
 | B74 | fixed `e5e998c` | With clipsync stopped cleanly (no socket) but installed, every paste first ran the `clipsync` command (a Python start, about 70 ms, then exit 2) and logged it. The command reaches the daemon through the same socket, so without a socket it cannot work: it is no longer run unless configured by hand |
 | B75 | fixed `e597f09` | A tile that went from sending to forwarding kept saying "sending": a new phase did not count as a change of the view (found by the first live run) |
 | B76 | fixed `643735c` | When an image landed, the rows below moved up by one row and back: the feed told the popup the tile was gone before the image was in the history (the live run's scroll keeper logged -137 px) |
+| B78 | fixed `ff9b75e` | A new clipboard item sent a scrolled history back to the top and drew every row again: each `clipboard-changed` refetched with the loading state on, which swaps the list for a spinner. Older than this branch; found by the `--tiles` scrolled case (failed in 1 of 2 runs before the fix, passed in 6 of 6 after) |
+| B79 | open, intermittent | GUI scenario `big_image_copy` (a picture over 16 MB copied with `xclip`): 2 of 9 runs timed out waiting for the picture in the history, both with clipsync absent, both early in the evening; 7 runs after passed (one with the sandbox kept). The app log of the failures was not kept. clipsync is not on that path, so the state is probably chance; compare the small-bugs record's intermittent scenarios |
+| (test, no number) | fixed `2c68429` | The GUI scenarios' "clipsync ignore-next called once" counted runs of the fake `clipsync` command, which B74 stopped running without a socket: 3 scenarios failed in every state but linked. Attempt 1 had not run the GUI suite after `e5e998c` |
 | (no number, new code) | fixed `db37b3b` before commit | A sender missing from clipsync's roster showed its id on the tile instead of the name in the entry (`from.name`); found by the two-senders unit test |
 
 ## Choices (each with its undo)
@@ -94,6 +107,25 @@ clipsync (Send flow B gated it already). So the hard dependency was only the pas
 | C9 | "Set up clipsync" opens clipsync's README after a confirm, it does not run `scripts/install.sh`: that script needs a checkout, `sudo apt` and a join code typed in a terminal | `open_setup_guide` |
 | C10 | Bug numbers B73 to B76: B65 to B72 were taken the same morning on `docs/feature-plans-2026-12`. The commit messages of `e5e998c`, `ed9ff9b`, `e597f09` and `643735c` still say B65 to B68 (not rewritten, so the commit ids here stay right) | none needed |
 | C11 | Test results go to disk as they come: `out/<run>-results.jsonl` (one line per check, one per finished case) and `out/<run>-summary.md`; `--resume` skips finished cases. The cases were made independent of each other for that (each checks only its own images) | `87f3a2c` |
+
+| C12 | B78: listener refreshes of the history (`clipboard-changed`, `history-cleared`) no longer show the loading state; the first load and the error paths still do | `ff9b75e` |
+| C13 | A click or Enter on a tile does nothing, and the tile is not in the keyboard order: there is nothing to paste yet, and pasting the clipboard instead would paste the wrong thing. Only its × acts | make the tile a button that waits and pastes on arrival |
+| C14 | GUI scenarios: `--clipsync STATE` applies to every scenario that does not choose its own; the default stays as before (`stopped-clean`: the command on PATH, no socket); the three "no clipsync" scenarios now say `clipsync=False` | `d42e125` |
+| C15 | clipsync PR #15 was used from a `git archive` copy in a throwaway folder (`/tmp/w11c-sandbox.FkGOfZ`), so no other run's clipsync worktree was touched; only `git fetch` ran in the main clipsync-lab checkout (no branch change) | none needed |
+| C16 | The suite's per-step and per-case results are committed (`docs/experiments/results/2026-12-31-incoming-tiles/`), its logs are not (`.gitignore`) | delete the folder |
+| C17 | Settings looks for clipsync every 5 s only while it is shown (it is hidden, not closed) | `7c56bed` |
+| C18 | The PR goes on PR #27 (`fix/small-bugs-ci`), the top of the stack; it also carries PR #23 | retarget the PR |
+
+## Standing rules that did not apply
+
+- Material 3 Expressive (rule 14): no mobile app UI was changed. The tiles and the Settings group
+  follow Win11Clip's own Windows 11 look, as the rest of the popup.
+- Undo and redo (rule 15): nothing here has undo. Closing a failed tile only hides a notice
+  (nothing is lost; the image, if it still comes, brings the tile back), and Unlink is undone by
+  Connect.
+- flameshot-fast (rule 16): not touched.
+- Measurements (rule 11): none taken; "the tile shows at once" (under 1 s, 0.02 s seen) is a
+  functional check, under the load noted in "Tests".
 
 ## Results files
 
