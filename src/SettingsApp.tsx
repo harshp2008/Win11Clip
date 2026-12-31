@@ -19,6 +19,7 @@ import { useRenderingEnv } from './hooks/useRenderingEnv'
 import { MonitorIcon, MoonIcon, SunIcon, ResetIcon } from './components/settings/icons'
 import { KeyboardShortcutsSection } from './components/settings/KeyboardShortcutsSection'
 import { StartAtLoginRow } from './components/settings/StartAtLoginRow'
+import { ClipsyncSection } from './components/settings/ClipsyncSection'
 
 const MIN_HISTORY_SIZE = 1
 const MAX_HISTORY_SIZE = 100_000
@@ -418,55 +419,15 @@ function SettingsApp() {
             </div>
           </div>
 
-          <div
-            className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-medium">Tell clipsync not to sync pastes</div>
-                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
-                  Pasting from history stays on this computer. Does nothing without clipsync.
-                </div>
-              </div>
-              <Switch
-                checked={settings.tell_clipsync_about_pastes}
-                onChange={() => handleToggle('tell_clipsync_about_pastes')}
-                isDark={isDark}
-              />
-            </div>
-            <input
-              type="text"
-              aria-label="Path of the clipsync command"
-              placeholder="clipsync command (empty: find it automatically)"
-              value={settings.clipsync_command}
-              disabled={!settings.tell_clipsync_about_pastes}
-              onChange={(e) =>
-                setSettings((prev) => ({ ...prev, clipsync_command: e.target.value }))
-              }
-              onBlur={() => saveSettings(settings)}
-              className={clsx(
-                'mt-2 w-full rounded-lg border px-3 py-1.5 text-xs outline-none disabled:opacity-50',
-                isDark
-                  ? 'bg-white/5 border-white/10 text-gray-200'
-                  : 'bg-white border-gray-200 text-gray-700'
-              )}
-            />
-            <div className="flex items-center justify-between mt-4">
-              <div>
-                <div className="text-sm font-medium">Show clipsync activity</div>
-                <div className={clsx('text-xs mt-0.5', isDark ? 'text-gray-400' : 'text-gray-500')}>
-                  A placeholder while an image from another device arrives, the device each item
-                  came from, and Send to devices (hold Ctrl and click an item, or its … menu).
-                  Hidden while clipsync is not running.
-                </div>
-              </div>
-              <Switch
-                checked={settings.show_clipsync_activity}
-                onChange={() => handleToggle('show_clipsync_activity')}
-                isDark={isDark}
-              />
-            </div>
-          </div>
+          <ClipsyncSection
+            settings={settings}
+            isDark={isDark}
+            onToggle={handleToggle}
+            onCommandChange={(value) =>
+              setSettings((prev) => ({ ...prev, clipsync_command: value }))
+            }
+            onCommandCommit={() => saveSettings(settings)}
+          />
 
           <StartAtLoginRow isDark={isDark} />
         </section>
