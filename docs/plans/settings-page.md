@@ -15,6 +15,8 @@ examples, seen on the built app in a test desktop:
 - You switch "Always on Top" off. The popup still sits above every window.
 - You move a slider with the arrow keys. It moves, and nothing is saved.
 
+The bugs behind this page are B65 to B72 in [STATUS](../experiments/STATUS.md).
+
 ## What you see
 
 A resizable window (640×560), groups on the left, one line of explanation under each setting.

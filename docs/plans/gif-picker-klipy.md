@@ -145,8 +145,8 @@ pub enum GifError { NoKey, BadKey, RateLimited, Offline, Server(u16), BadRespons
 
 - `gif/klipy.rs` implements it; `ProviderInfo` gives the page every provider-specific text, so
   a new provider is one file.
-- HTTP: a small blocking client such as `ureq` in `spawn_blocking` (`reqwest` and its 43
-  crates were removed by the cleanup; do not bring them back).
+- HTTP: a small blocking client such as `ureq` in `spawn_blocking` (`reqwest` and 44
+  packages were removed by the cleanup; do not bring them back).
 - **The key is in the URL path**, so errors must never carry the URL into logs.
 - The key lives in its own file `~/.config/win11clip/gif_key`, mode 0600, so "Reset to
   defaults" and sharing a settings file cannot lose or leak it. The page only learns whether
