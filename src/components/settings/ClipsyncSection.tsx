@@ -12,7 +12,7 @@
  *
  * Connect and Unlink change only Win11Clip's own setting; clipsync keeps running either way.
  */
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -43,20 +43,44 @@ export function ClipsyncSection({
   const [error, setError] = useState<string | null>(null)
   const [confirmSetup, setConfirmSetup] = useState(false)
 
+  const sectionRef = useRef<HTMLDivElement>(null)
+  const [looks, setLooks] = useState(0)
   const refresh = useCallback(() => {
     invoke<ClipsyncLinkState>('get_clipsync_link')
       .then((s) => {
         setState(s)
-        invoke('debug_log', {
-          message: `clipsync link: linked=${s.linked} found=${s.found}`,
-        }).catch(() => {})
+        setLooks((n) => n + 1)
       })
       .catch((e) => setError(String(e)))
   }, [])
 
   useEffect(() => {
+    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1): the state after each look, and
+    // where each button is drawn.
+    if (!state) return
+    const frame = window.requestAnimationFrame(() => {
+      const buttons = [...(sectionRef.current?.querySelectorAll<HTMLElement>('button') ?? [])]
+        .filter((b) => b.dataset.testid?.startsWith('clipsync-'))
+        .map((b) => {
+          const r = b.getBoundingClientRect()
+          return `${b.dataset.testid}=${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`
+        })
+      invoke('debug_log', {
+        message: `clipsync link: linked=${state.linked} found=${state.found} view=${window.innerHeight} buttons=${buttons.join(' ')}`,
+      }).catch(() => {})
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [state, looks])
+
+  useEffect(() => {
     refresh()
-    const timer = setInterval(refresh, REFRESH_MS)
+    // The Settings window is only hidden when closed: look again only while it is shown.
+    const timer = setInterval(() => {
+      getCurrentWindow()
+        .isVisible()
+        .then((visible) => visible && refresh())
+        .catch(() => {})
+    }, REFRESH_MS)
     const unlistenSettings = listen('app-settings-changed', refresh)
     const unlistenFocus = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (focused) refresh()
@@ -121,7 +145,7 @@ export function ClipsyncSection({
     })
   }
   if (state && !linked && state.found === 'stopped' && !state.service) {
-    actions.push({ label: 'Check again', onClick: refresh, testid: 'check' })
+    actions.push({ label: 'Check again', onClick: () => refresh(), testid: 'check' })
   }
   if (state && !linked && state.found === 'absent') {
     actions.push({
@@ -137,6 +161,7 @@ export function ClipsyncSection({
   return (
     <div
       className={clsx('mt-4 pt-4 border-t', isDark ? 'border-white/5' : 'border-gray-100')}
+      ref={sectionRef}
       data-testid="clipsync-section"
       data-link={state ? `${state.linked ? 'linked' : 'unlinked'}-${state.found}` : 'loading'}
     >
