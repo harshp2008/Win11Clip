@@ -70,7 +70,7 @@ export function ClipsyncSection({
       }).catch(() => {})
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [state, looks])
+  }, [state, looks, confirmSetup])
 
   useEffect(() => {
     refresh()
@@ -206,7 +206,11 @@ export function ClipsyncSection({
             pairs this computer with your devices. Win11Clip itself installs nothing.
           </p>
           <div className="mt-2 flex gap-2 justify-end">
-            <button className={button(false)} onClick={() => setConfirmSetup(false)}>
+            <button
+              className={button(false)}
+              onClick={() => setConfirmSetup(false)}
+              data-testid="clipsync-cancel"
+            >
               Cancel
             </button>
             <button
