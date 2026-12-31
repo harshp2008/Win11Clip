@@ -1,8 +1,8 @@
 # Status
 
-Updated 2026-12-31 (small bugs and CI).
+Updated 2026-12-31 (incoming tiles and optional clipsync).
 
-**What runs on Harsh's laptop** (checked 31 Dec, 01:30 IST): the `win11clip` 0.7.6 package
+**What runs on Harsh's laptop** (checked 31 Dec, 01:30 IST, and again at 20:40 IST: same sha256): the `win11clip` 0.7.6 package
 (dpkg, 6 Dec) with its binary replaced on 30 Dec 13:44 by the `feat/send-ctrl` build
 (`/usr/bin/win11clip-bin` sha256 `669972a1…`, the send-ctrl record's build;
 `scripts/install-test-build.sh`, backup `20261230-134417`). So every fix up to `feat/send-ctrl`
@@ -19,7 +19,8 @@ Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosi
 [2026-12-30-round3.md](2026-12-30-round3.md) and
 [2026-12-30-send-ctrl.md](2026-12-30-send-ctrl.md) and
 [2026-12-31-big-images.md](2026-12-31-big-images.md) and
-[2026-12-31-small-bugs.md](2026-12-31-small-bugs.md).
+[2026-12-31-small-bugs.md](2026-12-31-small-bugs.md) and
+[2026-12-31-incoming-tiles.md](2026-12-31-incoming-tiles.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -89,8 +90,23 @@ other things.
       text proven to arrive through GNOME (B22); regression checks for B24 and B25; CI runs the
       Rust, frontend and deploy script tests, also on stacked pull requests. Record:
       [2026-12-31-small-bugs.md](2026-12-31-small-bugs.md)
+- [x] 2026-12-31, branch `feat/incoming-tiles` (on `fix/small-bugs-ci`, with
+      `feat/incoming-signal` merged in; not installed): placeholders for images on their way sit
+      where each image will land, in the sender's order (several, two senders), and the image
+      takes the tile's exact place without moving the rows around it (B75, B76, B78); failed and
+      timed-out tiles say why and close with ×; a click on a tile does nothing; never saved.
+      clipsync is optional: no log line or command at each paste without it (B73, B74); Settings
+      links to a running clipsync in one click, starts an installed one, or offers its setup
+      guide after a confirm; Unlink is one click; not linked means no contact. The whole suite
+      in every clipsync state: `scripts/test-suite.sh`, results on disk as they come, resumable.
+      Record: [2026-12-31-incoming-tiles.md](2026-12-31-incoming-tiles.md)
 
 ## TO-DO
+
+- [ ] Try the incoming-tiles build (`feat/incoming-tiles`): needs clipsync-lab PR #15 running
+      for the tiles (clipsync's `main` has no `incoming` feed). Copy two or three images on the
+      phone quickly and open Win+V; open Settings → clipsync and try Unlink and Connect. Steps:
+      the record's "Trying it"
 
 - [ ] Try the big-images build (`fix/big-images`): paste a large screenshot, copy one with a
       screenshot tool, and look at the history once (old pictures move to
@@ -109,9 +125,9 @@ other things.
 - [ ] (Superseded by the round 3 build, which includes it) the ux-round2 build
 - [ ] A rare single old frame on a show under heavy load (1 in 18 at load 7 to 12): find which
       reveal lets it through (ux-round2 record, To do); real-session `picks` scenario
-- [ ] Review and merge clipsync-lab `feat/incoming-signal` (the `incoming` feed) and this repo's
-      `feat/incoming-signal` (the reader, `--slow` check; record
-      [2026-12-30-incoming-tile.md](2026-12-30-incoming-tile.md)). Both done 2026-12-30, draft PRs
+- [ ] Review and merge clipsync-lab PR #15 (`clipsync-incoming-status`, the `incoming` feed; it
+      contains clipsync's PR #6 and #4). This repo's `feat/incoming-signal` (PR #23) is merged
+      into `feat/incoming-tiles`, so PR #23 can be closed once the tiles PR is merged
 - [ ] Link `clipsync-cli` into `~/.local/bin/clipsync` (command in the ignore-next record)
 - [ ] Delete the test entries from your clipboard history
 - [ ] If a paste still fails: note the target app, text or image, and run
@@ -172,3 +188,9 @@ other things.
 | B62 | fixed in `687c960`, not installed | `history.json` was rewritten in place, and a damaged one was overwritten by an empty history |
 | B63 | fixed in `687c960`, not installed | The second instance that Super+V starts read and parsed the whole history |
 | B64 | fixed on `fix/small-bugs-ci`, not installed | Settings switches next to a long description were squashed, the knob outside the track |
+| B65 to B72 | see `docs/feature-plans-2026-12` (PR #28) | Settings-page bugs found by the feature plans, listed on that branch |
+| B73 | fixed in `e5e998c` (its message says B65), not installed | With clipsync stopped and its socket file left behind, every paste logged `ignore-next not confirmed (NotStarted)`; now once until clipsync answers again |
+| B74 | fixed in `e5e998c` (its message says B66), not installed | With clipsync installed but stopped (no socket), every paste first ran the `clipsync` command (about 70 ms, then exit 2); it is no longer run unless configured by hand |
+| B75 | fixed in `e597f09`, not installed | A tile that moved from sending to forwarding kept saying "sending": a new phase did not count as a change |
+| B76 | fixed in `643735c`, not installed | When an image landed the rows below moved up one row and back: the tile went before the image was in the history |
+| B78 | fixed in `ff9b75e`, not installed | A new clipboard item sent a scrolled history back to the top: every `clipboard-changed` refetch showed the loading spinner, so the list was made again |

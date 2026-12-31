@@ -32,7 +32,7 @@ Most Linux clipboard managers either fall back to centering on screen, break ent
 | **🤩 Searchable Emoji Picker** | Full emoji keyboard with direct paste integration. On Wayland the emoji, symbol and kaomoji pickers stay open after a paste, so you can place several in a row, as fast as you click (Settings: "Keep the picker open"). |
 | **🖼️ Windows 11 layout** | A 360 × 400 popup like Win+V; image items show the picture across the item with its size, from a small thumbnail; a thin scrollbar that grows on hover. |
 | **🗂️ Big pictures** | Screenshots of any usual size paste, also over 16 MB; each is a file on disk, so the history takes little memory. |
-| **🔁 Works with clipsync** | Optional. With [clipsync](#-clipsync-optional) running, pastes from history are not synced as new copies, an image arriving from another device holds its place in the list, each item shows the device it came from, and any item can be sent to your devices again. |
+| **🔁 Works with clipsync** | Optional, linked in Settings in one click. With [clipsync](#-clipsync-optional) running, pastes from history are not synced as new copies, images on their way from other devices show as placeholders in the order they were copied and land in place, each item shows the device it came from, and any item can be sent to your devices again. |
 | **📦 Modern WebKitGTK 4.1** | Native support for Ubuntu 24.04+ (Noble Numbat), modern Fedora, and rolling distributions without legacy WebKitGTK 4.0 breakage. |
 | **🔒 Local & Private** | Zero network analytics. All clipboard history remains stored locally on your machine. |
 
@@ -100,7 +100,7 @@ Win11Clip registers custom global shortcuts directly with your desktop environme
 | <kbd>Enter</kbd> | **Paste Item** | Pastes the selected clipboard item or emoji into the active window (<kbd>↑</kbd>/<kbd>↓</kbd> select an item). |
 | <kbd>Shift</kbd> + click or <kbd>Shift</kbd> + <kbd>Enter</kbd> | **Paste in terminal** | Pastes with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, which terminals expect. |
 | "…" on an item, or right-click | **Item menu** | Pin or unpin, Send to devices (with clipsync), Delete. The "…" shows while the pointer is over the item, laid over its corner, so the text keeps its width. |
-| Hold <kbd>Ctrl</kbd>, then click; or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | **Send to devices** | Only while [clipsync](#-clipsync-optional) runs: the item under the pointer (or the selected one) is outlined while Ctrl is held, and a click sends it instead of pasting. Without clipsync, Ctrl+click pastes. |
+| Hold <kbd>Ctrl</kbd>, then click; or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | **Send to devices** | Only while linked to a running [clipsync](#-clipsync-optional): the item under the pointer (or the selected one) is outlined while Ctrl is held, and a click sends it instead of pasting. Without clipsync, Ctrl+click pastes. |
 | <kbd>Esc</kbd> | **Close** | Closes the item menu, or the flyout. |
 
 ### Safe Shortcut Conflict Resolution
@@ -230,15 +230,17 @@ The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS
 
 ## 🔁 clipsync (optional)
 
-[clipsync](https://github.com/harshp2008/clipsync-lab) syncs the clipboard between your devices. Win11Clip works without it; when it runs on the same computer, Win11Clip:
+[clipsync](https://github.com/harshp2008/clipsync-lab) syncs the clipboard between your devices. It is optional: Win11Clip installs and runs the same without it. To use them together, open Settings → Personalization → **clipsync**: it finds a clipsync running on this computer and links in one click (**Connect**), offers **Start and connect** when it is installed but stopped, and when it is not installed explains in one line what it adds and, after you confirm, opens clipsync's setup guide (Win11Clip installs nothing itself). **Unlink** is one click too and leaves both apps running. While linked, Win11Clip:
 
 - asks clipsync to ignore each paste from history and each emoji, symbol or kaomoji you place, so it is not sent out as a new copy (Settings: "Tell clipsync not to sync pastes"); after a picker paste the clipboard holds what it held before;
 - reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
-  - **an image arriving** from another device holds its place at the top of the list from the moment it is sent (with a clipsync that has the `incoming` feed), is replaced by the image when it lands, and turns into "Image did not arrive" if clipsync gives it up;
+  - **images on their way** from other devices show at once as placeholders where each image will land, in the order they were copied (several at once, from several devices), with the sender and the phase ("Pixel is sending it", "On its way"); each image takes its placeholder's place when it lands, without moving the rows around it, and a placeholder that clipsync gives up says why and can be closed. A click on a placeholder does nothing (there is nothing to paste yet); placeholders are never saved. Needs a clipsync with the `incoming` feed (clipsync-lab PR #15);
   - **"from Pixel"** with the device's colour under items that came from another device;
   - **Send to devices** sends an item to your devices again: hold <kbd>Ctrl</kbd> and click it (the item under the pointer is outlined while Ctrl is held), or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu. The popup then says where it went ("Sent to Pixel") at its bottom edge, without moving the list.
 
-When clipsync is not running none of this shows. Details, limits and what clipsync must provide: [docs/clipsync.md](docs/clipsync.md).
+![Images on their way from two devices](docs/img/incoming-tiles/two-senders-dark.png)
+
+When Win11Clip is not linked, or clipsync is not running, none of this shows, and nothing about clipsync is logged at each paste. Details, limits and what clipsync must provide: [docs/clipsync.md](docs/clipsync.md).
 
 ---
 
@@ -261,11 +263,13 @@ make dev
 
 Tests (none of them touch your clipboard, history, settings or desktop):
 
+- `scripts/test-suite.sh` runs all of the below one step at a time, with clipsync absent, stopped, linked and unlinked, writing each result to disk as it goes (`--resume` after a stop): [docs/testing/suite.md](docs/testing/suite.md).
+
 - `scripts/cargo-test-sandboxed.sh` runs `cargo test` with a throwaway HOME and runtime folder.
 - `scripts/gui-test/run.sh --binary src-tauri/target/release/win11clip-bin flows.py` runs the paste flows (47 scenarios), and `layout.py` the row, menu, scrollbar and image row layout checks, in a headless nested GNOME Shell: [docs/testing/gui-tests.md](docs/testing/gui-tests.md).
 - `npm run test:unit` runs the frontend's pure logic tests (`node --test` on Node 22.18 or newer, nothing to install).
 - `scripts/real-session/run.py` tries a separate, fenced-off test instance on your real GNOME session, only while nobody uses it: [docs/testing/real-session.md](docs/testing/real-session.md).
-- `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer: [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
+- `scripts/clipsync-live/run.sh --binary ...` checks the clipsync integration against a throwaway clipsync group on this computer, a scripted feed (`--tiles`: images on their way) or no clipsync (`--optional`): [docs/testing/clipsync-live.md](docs/testing/clipsync-live.md).
 
 - `scripts/test-*.sh` check the installer, shortcut setup and extension deploy scripts in a sandbox; `scripts/test-stop-app-exact.sh` checks that stopping the app never stops another program whose command line merely mentions its name.
 

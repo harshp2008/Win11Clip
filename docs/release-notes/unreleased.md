@@ -5,10 +5,11 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 - **The emoji, symbol and kaomoji pickers stay open after a paste** (Wayland), so you can place several in a row; Esc or a click elsewhere closes them. Settings: "Keep the picker open" (on); off gives the old one-pick-and-close.
 - **Works with clipsync**, if you use it (all optional, nothing changes without it):
   - pasting from history is not synced to your devices as a new copy (Settings: "Tell clipsync not to sync pastes");
-  - an image arriving from another device holds its place in the list, and says so when it does not arrive;
+  - images on their way from other devices show at once as placeholders where each will land, in the order they were copied (several at once, from several devices), with the sender and the phase; each image takes its placeholder's place without moving the rows around it, and one that clipsync gives up says why and can be closed;
   - items that came from another device say which one ("from Pixel");
   - Send to devices: hold Ctrl and click an item (while Ctrl is held, the item under the pointer is outlined), or Ctrl+Enter on the selected one, or "Send to devices" in the item's "…" menu. The item's "…" shows the progress and the popup's bottom edge says where it went ("Sent to Pixel", "Not sent: sending is paused in clipsync"); the list does not move.
   Settings: "Show clipsync activity". See [docs/clipsync.md](../clipsync.md).
+- **clipsync is optional, and linked in Settings.** Settings → Personalization → clipsync finds a running clipsync and links in one click (Connect), starts an installed one (Start and connect), or, when it is not installed, says in one line what it adds and opens its setup guide after you confirm. Unlink is one click; both apps keep running. Not linked, Win11Clip has no contact with clipsync at all. A settings file from an earlier version counts as linked, so an existing setup keeps working.
 
 - **Item buttons moved into a "…" menu.** Hovering an item shows a small "…" in its corner (Windows 11 style) instead of a row of buttons. "…" or a right-click (or Shift+F10) opens Pin, Send to devices and Delete. The "…" keeps a small column of its own on every item, so the text always ends before it.
 
@@ -19,6 +20,9 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 - **Pictures are files now, not text inside the history.** The history takes far less memory, and large screenshots no longer make the app grow until the system kills it (Win11Clip B59).
 
 ## What was fixed
+
+- With clipsync stopped, every paste logged a clipsync line (Win11Clip B73), and with clipsync installed but stopped every paste first ran the `clipsync` command, about 70 ms (B74). Neither happens now.
+- A scrolled history jumped back to the top whenever a new item arrived (Win11Clip B78): the list was briefly replaced by a loading spinner. It now keeps its place.
 
 - Rich text kept its formatting in the history but pasted as plain text (Win11Clip B22). It now pastes formatted where the target takes it. Settings: "Keep formatting when pasting" (on).
 - Switches in Settings next to a long description were squashed, with the knob outside the track (Win11Clip B64).
