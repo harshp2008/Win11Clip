@@ -1,12 +1,13 @@
 # Status
 
-Updated 2026-12-24.
+Updated 2026-12-31.
 
 Running list. Details: [2026-12-05-paste-diagnosis.md](2026-12-05-paste-diagnosis.md),
 [2026-12-05-clipsync-ignore-next.md](2026-12-05-clipsync-ignore-next.md) and
 [2026-12-24-emoji-clipsync.md](2026-12-24-emoji-clipsync.md) and
 [2026-12-24-remove-bg-typing.md](2026-12-24-remove-bg-typing.md) and
-[2026-12-24-cleanup.md](2026-12-24-cleanup.md).
+[2026-12-24-cleanup.md](2026-12-24-cleanup.md) and
+[2026-12-31-feature-plans.md](2026-12-31-feature-plans.md).
 Bug numbers are Win11Clip's own ("Win11Clip Bnn"); clipsync's list uses the same numbers for
 other things.
 
@@ -34,6 +35,16 @@ other things.
       Wayland position store, reqwest and the 43 crates only it used, 41 MB of unused pictures), `main.rs`,
       `shortcut_manager` and `focus_manager` split into folders, components grouped by tab,
       comments on every module and public item, [../ARCHITECTURE.md](../ARCHITECTURE.md); B33 fixed
+
+## BACKLOG: planned features
+
+Plans only, nothing built. Each plan ends with the questions that need Harsh's answer.
+
+| Feature | Plan | Size | Build first |
+|---|---|---|---|
+| Settings page: only settings that work, clipsync optional | [../plans/settings-page.md](../plans/settings-page.md) | large, 3 runs | the data-safety fixes (B65, B67 to B71) |
+| Theming: your own theme file, or follow the desktop | [../plans/theming.md](../plans/theming.md) | large, 3 to 4 runs | turn the colours into variables |
+| GIF picker on Klipy (one tab, no second GIPHY tab) | [../plans/gif-picker-klipy.md](../plans/gif-picker-klipy.md) | medium, 2 runs | backend; paste the link first |
 
 ## TO-DO
 
@@ -71,3 +82,11 @@ other things.
 | B31 | fixed in `ce835f1` for Send to devices | Without a clipboard manager (bare X11) an item Win11Clip writes is gone when its arboard handle drops; GNOME is not affected. Paste itself not changed |
 | B32 | fixed in `f5c8c3b`, not installed | A window without class or title (UScreen's `evdi_helper`) made window-calls' list unreadable: emoji picks closed the popup, click-away and target saving failed |
 | B33 | fixed in `eeebaae` (scripts only) | `install.sh` waited for old AppImages with `pgrep -f`, which matches any process whose command line mentions the name; `killall` in `install.sh` and `make install` matched by process name. Now exact executable only; `scripts/test-stop-app-exact.sh` |
+| B65 | open (seen 2026-12-31) | The two transparency sliders only move the popup between 85 % and 100 % opaque: `bg-win11-acrylic-bg` sits under `.glass-effect`'s gradient |
+| B66 | open (seen 2026-12-31) | "Always on Top" off has no effect on GNOME Wayland: `window.rs` raises the popup without reading the setting |
+| B67 | open (seen 2026-12-31) | Loses history: "Maximum History Size" is saved on every keystroke. Typing 200 over 50 first saves 2, and all but 2 unpinned items are deleted |
+| B68 | open (seen 2026-12-31) | A slider moved with the keyboard is never saved (saved on mouse-up and touch-end only) |
+| B69 | open (build output) | Light mode: `win11Light-text-tertiary` and `-disabled` are used but not defined, so they produce no CSS |
+| B70 | open (by code) | "Reset to defaults" removes custom kaomoji without asking and trims history to 50; its `show-setup-wizard` event has no listener |
+| B71 | open (by code) | A settings file that cannot be read is silently replaced by defaults at the next save |
+| B72 | open (by code) | "UI Polish" only allows the compact view; with it off the compact button does nothing |
