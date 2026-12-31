@@ -466,9 +466,10 @@ impl Feed {
             // sending, forwarding, writing (or a newer in-progress state): on its way.
             (_, Some(i)) => {
                 let p = &mut self.pending[i];
+                // The tile shows the phase, so a new phase is a change (sending, forwarding).
+                let mut changed = p.cs_state.as_deref() != Some(state.as_str());
                 p.cs_state = Some(state);
                 // The image's own size once clipsync knows it (`writing`), not the wire size.
-                let mut changed = false;
                 if let Some(size) = entry.get("size").and_then(Value::as_u64) {
                     changed = p.bytes != size;
                     p.bytes = size;
@@ -1424,6 +1425,21 @@ mod tests {
         let confirmed = r#"{"event":"flow","v":1,"dir":"in","from":"phone-1","mime":"image/png","bytes":9,"time":2,"clip":[100,0,"phone-1"]}"#;
         assert!(!feed.apply(confirmed, now));
         assert!(feed.view().pending.is_empty() && feed.take_view().credits.is_empty());
+    }
+
+    #[test]
+    fn a_new_phase_on_a_shown_tile_tells_the_popup() {
+        let (mut feed, now) = fed();
+        assert!(feed.apply(&entry(100, "sending", ""), now));
+        assert!(
+            feed.apply(&entry(100, "forwarding", ""), now),
+            "sending to forwarding shows on the tile (Win11Clip B67)"
+        );
+        assert!(
+            !feed.apply(&entry(100, "forwarding", ""), now),
+            "the same phase again changes nothing"
+        );
+        assert_eq!(feed.view().pending[0].cs_state.as_deref(), Some("forwarding"));
     }
 
     #[test]
