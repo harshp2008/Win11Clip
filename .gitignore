@@ -44,3 +44,6 @@ scripts/clipsync-live/out/
 # Python bytecode of the test scripts
 __pycache__/
 scripts/real-session/last-results.json
+
+# Test suite logs (the results.jsonl and summary.md next to them are kept)
+docs/experiments/results/*/logs/
