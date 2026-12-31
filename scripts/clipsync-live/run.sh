@@ -17,6 +17,12 @@
 # --optional  no clipsync: absent (no socket, no command), then installed but stopped (a
 #            socket file nobody listens on, a failing `clipsync` command on PATH). Counts
 #            clipsync log lines and command runs; W11C_SETTINGS (JSON) adds settings
+# --tiles    incoming-image tiles against a scripted feed that also writes each image to the
+#            clipboard (tiles.py): one, three out of order, big, failure, timeout, two senders,
+#            restart, a click, scrolled, then unlink and relink in Settings. W11C_THEME=dark|light
+# --resume   keep out/<run>-results.jsonl and skip the cases it says are done (each check is
+#            written there as it is made; out/<run>-summary.md is the live summary:
+#            `watch -n2 cat scripts/clipsync-live/out/tiles-dark-summary.md`)
 # --keep     keep the sandbox folder (screenshots and logs are copied to out/ either way)
 # --slow-cli MS  the `clipsync` command waits MS ms before it starts, as Python does on a busy
 #            laptop (reproduces Win11Clip B44 with a build that runs the command)
@@ -41,13 +47,15 @@ while [ $# -gt 0 ]; do
     --fake-feed) mode="fake"; shift ;;
     --slow) mode="slow"; shift ;;
     --optional) mode="optional"; shift ;;
+    --tiles) mode="tiles"; shift ;;
     --keep) keep=1; shift ;;
+    --resume) resume=1; shift ;;
     --slow-cli) slow_cli="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 [ -x "$binary" ] || { echo "--binary must name a built win11clip-bin" >&2; exit 2; }
-[ "$mode" = fake ] || [ "$mode" = optional ] || [ -f "$lab/clipsync/daemon.py" ] || { echo "no clipsync at $lab" >&2; exit 2; }
+[ "$mode" = fake ] || [ "$mode" = optional ] || [ "$mode" = tiles ] || [ -f "$lab/clipsync/daemon.py" ] || { echo "no clipsync at $lab" >&2; exit 2; }
 for tool in Xvfb xclip xdotool import bwrap dbus-daemon; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
@@ -65,5 +73,5 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$here/out"
-W11C_SLOW_CLI="$slow_cli" W11C_SANDBOX="$sandbox" W11C_BINARY="$(realpath "$binary")" W11C_LAB="$lab" \
+W11C_RESUME="${resume:-0}" W11C_SLOW_CLI="$slow_cli" W11C_SANDBOX="$sandbox" W11C_BINARY="$(realpath "$binary")" W11C_LAB="$lab" \
   W11C_OUT="$here/out" W11C_MODE="$mode" python3 -I "$here/live.py"

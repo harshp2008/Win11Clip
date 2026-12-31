@@ -34,12 +34,73 @@ PHONE_ID, LAPTOP_ID, RELAY_ID = "w11c-test-phone", "w11c-test-laptop", "w11c-tes
 procs = []
 results = []
 
+# Results go to disk as they come (Harsh, 31 Dec: readable mid-run, resumable): each check is a
+# line in out/<run>-results.jsonl the moment it is made, out/<run>-summary.md is rewritten after
+# it, and a finished case gets a {"case_done": ...} line. With W11C_RESUME=1 (run.sh --resume)
+# the file is kept and the cases already done are skipped (run_case); otherwise it starts empty.
+RUN = os.environ.get("W11C_RUN") or (
+    f"tiles-{os.environ.get('W11C_THEME', 'dark')}" if MODE == "tiles" else MODE)
+LIVE = OUT / f"{RUN}-results.jsonl"
+LIVE_SUMMARY = OUT / f"{RUN}-summary.md"
+RESUME = os.environ.get("W11C_RESUME") == "1"
+case_now = None
+
+
+def _earlier():
+    try:
+        return [json.loads(line) for line in LIVE.read_text().splitlines() if line.strip()]
+    except (FileNotFoundError, ValueError):
+        return []
+
+
+def _record(line):
+    with LIVE.open("a") as f:
+        f.write(json.dumps(line) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    lines = _earlier()
+    checks = [x for x in lines if "check" in x]
+    done = [x["case_done"] for x in lines if "case_done" in x]
+    failed = [x for x in checks if not x["ok"]]
+    text = [f"# {RUN}: {sum(x['ok'] for x in checks)}/{len(checks)} checks passed",
+            "", f"Updated {time.strftime('%Y-%m-%d %H:%M:%S')}; cases done: "
+            + (", ".join(done) or "none"), ""]
+    if checks:
+        text.append(f"Last: {'PASS' if checks[-1]['ok'] else 'FAIL'} {checks[-1]['check']}")
+    if failed:
+        text += ["", "## Failed", ""] + [f"- {x.get('case') or '-'}: {x['check']} "
+                                         f"({x['detail'][:160]})" for x in failed]
+    LIVE_SUMMARY.write_text("\n".join(text) + "\n")
+
 
 def check(name, ok, detail=""):
-    results.append({"check": name, "ok": bool(ok), "detail": str(detail)[:300]})
+    line = {"check": name, "ok": bool(ok), "detail": str(detail)[:300], "case": case_now,
+            "at": time.strftime("%H:%M:%S")}
+    results.append(line)
+    _record(line)
     print(f"   {'PASS' if ok else 'FAIL'} {name}" + (f"  ({detail})" if detail and not ok else ""),
           flush=True)
     return ok
+
+
+def run_case(name, fn, *args):
+    """Runs one case unless a resumed run already finished it. Returns fn's value (None when
+    skipped)."""
+    global case_now
+    if RESUME and any(x.get("case_done") == name for x in _earlier()):
+        print(f"   (skipped {name}: done in an earlier run)", flush=True)
+        return None
+    case_now = name
+    print(f" case {name}", flush=True)
+    try:
+        return fn(*args)
+    finally:
+        _record({"case_done": name, "at": time.strftime("%H:%M:%S")})
+        case_now = None
+
+
+if not RESUME:
+    LIVE.unlink(missing_ok=True)
 
 
 def wait(predicate, timeout, step=0.1):
@@ -741,7 +802,7 @@ def clipsync_lines(name):
     return [l for l in log_text(name).splitlines() if "[clipsync]" in l]
 
 
-def optional_case(label, display, bus, sock, settings):
+def optional_case(label, display, bus, sock, settings, linked):
     """Win11Clip for about 45 s without a running clipsync: a copy, the popup, Ctrl held over a
     row, a paste. Returns the app's log name."""
     name = f"app-{label}"
@@ -771,31 +832,40 @@ def optional_case(label, display, bus, sock, settings):
             time.sleep(0.6)
             screenshot(display, f"optional-{label}-ctrl")
             xdotool(display, "keyup", "ctrl")
-        xdotool(display, "windowfocus", "--sync", window)
-        xdotool(display, "key", "Down")
-        time.sleep(0.2)
-        xdotool(display, "key", "Return")
     def pastes():
         return log_text(name).count("[SimulatePaste] Sending Paste")
 
-    check(f"{label}: a paste from the popup goes on", wait(lambda: pastes() >= 1, 10),
-          log_text(name)[-300:])
+    def paste_once(window):
+        # Xvfb has no window manager: a show right after a hide is sometimes missed, so the
+        # paste is tried again (as the picker checks do) until the app reports it.
+        count = pastes()
+        for _ in range(3):
+            if window:
+                xdotool(display, "windowfocus", "--sync", window)
+                xdotool(display, "key", "Down")
+                time.sleep(0.2)
+                xdotool(display, "key", "Return")
+            if wait(lambda: pastes() > count, 4):
+                return True
+            window = show_popup(display, bus, sock)
+            time.sleep(1)
+        return False
+
+    check(f"{label}: a paste from the popup goes on", paste_once(window), log_text(name)[-300:])
     # Long enough for the feed's retries (1, 2, 5, 10 s ...) and a second paste.
     time.sleep(3)
-    window = show_popup(display, bus, sock)
-    if window:
-        xdotool(display, "windowfocus", "--sync", window)
-        xdotool(display, "key", "Down")
-        time.sleep(0.2)
-        xdotool(display, "key", "Return")
-    check(f"{label}: a second paste goes on", wait(lambda: pastes() >= 2, 10), log_text(name)[-300:])
+    check(f"{label}: a second paste goes on", paste_once(show_popup(display, bus, sock)),
+          log_text(name)[-300:])
     time.sleep(25)
     lines = clipsync_lines(name)
     cue = [l for l in log_text(name).splitlines() if "send cue: row=" in l and "row=-1" not in l]
     after_calls = calls.read_text().count("\n") if calls.exists() else 0
     results_case = {"pastes": pastes(), "clipsync log lines": len(lines), "clipsync command runs": after_calls - before_calls,
                     "send cue shown": len(cue)}
-    check(f"{label}: no clipsync log lines", not lines, lines[:5])
+    # Linked with a socket file left behind: one line that clipsync is not running, never one
+    # per paste (Win11Clip B65). Not linked: nothing at all.
+    allowed = 1 if label == "stopped" and linked else 0
+    check(f"{label}: at most {allowed} clipsync log line", len(lines) <= allowed, lines[:5])
     check(f"{label}: the clipsync command was not run", after_calls == before_calls,
           f"{after_calls - before_calls} runs")
     check(f"{label}: no send cue while Ctrl is held", not cue, cue[:3])
@@ -815,11 +885,13 @@ def optional():
     seed_app([])
     settings = {"theme_mode": "dark", "dark_background_opacity": 0.9,
                 "light_background_opacity": 0.9, **json.loads(os.environ.get("W11C_SETTINGS") or "{}")}
+    # A file without the key is one from before the link: it counts as linked.
+    linked = settings.get("clipsync_linked", True) is not False
     display = xvfb()
     bus = private_bus()
     summary = {}
     missing = SANDBOX / "no-clipsync" / "control.sock"
-    summary["absent"] = optional_case("absent", display, bus, missing, settings)
+    summary["absent"] = run_case("absent", optional_case, "absent", display, bus, missing, settings, linked)
     # Installed but stopped.
     calls = SANDBOX / "clipsync-calls"
     fake_cli = SANDBOX / "bin/clipsync"
@@ -831,15 +903,25 @@ def optional():
     leftover = socket.socket(socket.AF_UNIX)
     leftover.bind(str(stale))
     leftover.close()  # the file stays; nobody listens
-    summary["stopped"] = optional_case("stopped", display, bus, stale, settings)
+    summary["stopped"] = run_case("stopped", optional_case, "stopped", display, bus, stale, settings, linked)
     # Stopped cleanly: clipsync removed its socket; the command is still on PATH.
-    summary["stopped-clean"] = optional_case("stopped-clean", display, bus, missing, settings)
-    (OUT / "optional-summary.json").write_text(json.dumps(summary, indent=1))
+    summary["stopped-clean"] = run_case("stopped-clean", optional_case, "stopped-clean", display, bus,
+                                        missing, settings, linked)
+    (OUT / f"{RUN}-summary.json").write_text(json.dumps(summary, indent=1))
+
+
+def tiles_mode():
+    """--tiles: the cases in tiles.py, run in this module's globals (python3 -I does not put
+    this folder on sys.path)."""
+    path = Path(__file__).with_name("tiles.py")
+    exec(compile(path.read_text(), str(path), "exec"), globals())  # noqa: S102
+    globals()["tiles"]()
 
 
 try:
     started = time.monotonic()
-    {"live": live, "slow": slow, "fake": fake, "optional": optional}[MODE]()
+    {"live": live, "slow": slow, "fake": fake, "optional": optional,
+     "tiles": tiles_mode}[MODE]()
 finally:
     for name, p in reversed(procs):
         if p.poll() is None:
@@ -857,8 +939,12 @@ finally:
     for name in [n for n, _ in procs if not n.startswith("xvfb")] + ["second-instance"]:
         text = log_text(name)
         if text:
-            (OUT / f"{MODE}-{name}.log").write_text(text)
-    (OUT / f"{MODE}-results.json").write_text(json.dumps(results, indent=1))
+            (OUT / f"{RUN}-{name}.log").write_text(text)
+    (OUT / f"{RUN}-results.json").write_text(json.dumps(results, indent=1))
     passed = sum(r["ok"] for r in results)
     print(f"{passed}/{len(results)} checks passed in {time.monotonic() - started:.0f} s")
-    sys.exit(0 if results and passed == len(results) else 1)
+    every = [x for x in _earlier() if "check" in x]
+    if RESUME:
+        print(f"with the earlier runs: {sum(x['ok'] for x in every)}/{len(every)}")
+    print(f"results: {LIVE}  summary: {LIVE_SUMMARY}")
+    sys.exit(0 if every and all(x["ok"] for x in every) else 1)
