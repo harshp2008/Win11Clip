@@ -863,7 +863,7 @@ def optional_case(label, display, bus, sock, settings, linked):
     results_case = {"pastes": pastes(), "clipsync log lines": len(lines), "clipsync command runs": after_calls - before_calls,
                     "send cue shown": len(cue)}
     # Linked with a socket file left behind: one line that clipsync is not running, never one
-    # per paste (Win11Clip B65). Not linked: nothing at all.
+    # per paste (Win11Clip B73). Not linked: nothing at all.
     allowed = 1 if label == "stopped" and linked else 0
     check(f"{label}: at most {allowed} clipsync log line", len(lines) <= allowed, lines[:5])
     check(f"{label}: the clipsync command was not run", after_calls == before_calls,

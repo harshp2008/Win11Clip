@@ -1433,7 +1433,7 @@ mod tests {
         assert!(feed.apply(&entry(100, "sending", ""), now));
         assert!(
             feed.apply(&entry(100, "forwarding", ""), now),
-            "sending to forwarding shows on the tile (Win11Clip B67)"
+            "sending to forwarding shows on the tile (Win11Clip B75)"
         );
         assert!(
             !feed.apply(&entry(100, "forwarding", ""), now),
