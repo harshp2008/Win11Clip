@@ -18,6 +18,18 @@ extension enabled on your desktop now:
 W11C_EXTRA_EXTENSIONS=enabled scripts/gui-test/run.sh flows.py emoji_multi_classless
 ```
 
+`--clipsync STATE` sets what clipsync looks like to every scenario that does not choose its own:
+`stopped-clean` (the default: no socket, a fake `clipsync` command on PATH), `absent` (no socket,
+no command), `stopped` (a socket file nobody listens on), `linked` (a running fake clipsync) or
+`unlinked` (running, but Win11Clip's link is off). `--results DIR` writes each scenario's result
+there the moment it finishes (`gui-STATE-results.jsonl`, and `gui-STATE-summary.md` rewritten
+after each); `--resume` skips the scenarios already in it. [suite.md](suite.md) runs all five.
+
+```bash
+scripts/gui-test/run.sh --clipsync absent --results /tmp/gui-results flows.py
+watch -n5 cat /tmp/gui-results/gui-absent-summary.md
+```
+
 The exit code is 0 only when every scenario passed. `--keep` keeps the sandbox folder (logs,
 screenshots, `out/results.json`) and prints its path.
 

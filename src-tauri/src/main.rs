@@ -20,6 +20,7 @@ use win11clip_lib::app_id::{APP_ID, COMMAND_NAME, DATA_DIR_NAME, DISPLAY_NAME};
 use win11clip_lib::autostart_manager;
 use win11clip_lib::clipboard_manager::{ClipboardContent, ClipboardItem, ClipboardManager};
 use win11clip_lib::clipsync_feed::{self, Feed, Kind as FeedKind};
+use win11clip_lib::clipsync_link;
 use win11clip_lib::clipsync_notify::{self, Item as PendingPaste};
 use win11clip_lib::emoji_manager::{EmojiManager, EmojiUsage};
 use win11clip_lib::focus_manager::x11_robust_activate;
@@ -71,7 +72,8 @@ pub struct AppState {
     clipsync_feed: Arc<Mutex<Feed>>,
 }
 
-/// The "Show clipsync activity" setting, kept here so the feed thread need not read the file.
+/// Linked to clipsync and "Show clipsync activity" on (`UserSettings::follows_clipsync_feed`),
+/// kept here so the feed thread need not read the file.
 static CLIPSYNC_FEED_ON: AtomicBool = AtomicBool::new(true);
 
 mod app;
@@ -196,7 +198,7 @@ fn main() {
 
     let emoji_manager = Arc::new(Mutex::new(EmojiManager::new(base_dir.clone())));
 
-    CLIPSYNC_FEED_ON.store(user_settings.show_clipsync_activity, Ordering::SeqCst);
+    CLIPSYNC_FEED_ON.store(user_settings.follows_clipsync_feed(), Ordering::SeqCst);
     let clipsync_feed = Arc::new(Mutex::new(Feed::default()));
 
     tauri::Builder::default()
@@ -549,6 +551,10 @@ fn main() {
             get_clipsync_view,
             dismiss_clipsync_pending,
             send_item_to_devices,
+            get_clipsync_link,
+            set_clipsync_link,
+            start_clipsync_and_link,
+            open_clipsync_setup,
             get_recent_emojis,
             finish_setup, // Register the new command
             set_mouse_state,

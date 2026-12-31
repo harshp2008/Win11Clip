@@ -49,6 +49,15 @@ export interface ClipboardItem {
   preview: string
   /** The device it came from, when clipsync said so. */
   source?: ItemSource
+  /** The incoming-image tile it took the place of (src/utils/tileOrder.ts). */
+  slot?: TileKey
+}
+
+/** Where an incoming tile sits in the list: when it opened here (ms) and the sender's order
+ *  `[wall_ms, counter, sender id]` (src-tauri/src/tile_order.rs). */
+export interface TileKey {
+  opened_ms: number
+  order?: [number, number, string] | null
 }
 
 /** A device in clipsync's group (clipsync_feed.rs). */
@@ -66,9 +75,15 @@ export interface ClipsyncPending {
   source: ItemSource
   kind: 'image' | 'text' | 'unknown'
   mime: string | null
-  /** Encrypted size clipsync reported. */
+  /** The image's size once clipsync knows it, else about 9/16 of the size on the wire. */
   bytes: number
   state: 'arriving' | 'failed'
+  /** clipsync's phase: sending, forwarding, writing, arrived, failed, timed_out (null for an
+   *  older clipsync). The feed has no byte progress in version 1. */
+  phase: string | null
+  /** Why it failed (clipsync's reason, or clipsync_restarted, clipsync_gone, timeout). */
+  reason: string | null
+  key: TileKey
 }
 
 /** What clipsync's status feed shows; `available` false when clipsync is not running. */
@@ -150,6 +165,9 @@ export interface UserSettings {
   clipsync_command: string
   /** Follow clipsync's status feed: incoming-image placeholders, source device, "Send". */
   show_clipsync_activity: boolean
+  /** Linked to clipsync (Settings, "Connect"); null in a file from before the link, which
+   *  counts as linked when the activity is on. Only `set_clipsync_link` writes it. */
+  clipsync_linked: boolean | null
 }
 
 /** Helper type for boolean settings keys */

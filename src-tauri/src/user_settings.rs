@@ -94,6 +94,14 @@ pub struct UserSettings {
     /// the device each item came from and "Send to devices". Read-only on clipsync's side.
     #[serde(default = "default_true")]
     pub show_clipsync_activity: bool,
+
+    /// Linked to clipsync ("Connect to clipsync" in Settings, clipsync_link.rs). While not
+    /// linked Win11Clip does not talk to clipsync at all: no feed, no tiles, no Send to devices,
+    /// no `ignore-next`. `None` in a settings file from before the link existed: it counts as
+    /// linked when "Show clipsync activity" is on, so an existing setup keeps working. A new
+    /// settings file starts not linked. Only `set_clipsync_link` writes it.
+    #[serde(default)]
+    pub clipsync_linked: Option<bool>,
 }
 
 /// A kaomoji the user added in Settings.
@@ -146,6 +154,7 @@ impl Default for UserSettings {
             tell_clipsync_about_pastes: true,
             clipsync_command: String::new(),
             show_clipsync_activity: true,
+            clipsync_linked: Some(false),
         }
     }
 }
@@ -154,6 +163,22 @@ impl UserSettings {
     /// Whether the app should have an autostart entry: on unless the user switched it off.
     pub fn start_at_login_wanted(&self) -> bool {
         self.start_at_login != Some(false)
+    }
+
+    /// Whether Win11Clip is linked to clipsync (see `clipsync_linked`).
+    pub fn is_clipsync_linked(&self) -> bool {
+        self.clipsync_linked
+            .unwrap_or(self.show_clipsync_activity || self.tell_clipsync_about_pastes)
+    }
+
+    /// Whether to follow clipsync's status feed: linked, and "Show clipsync activity" on.
+    pub fn follows_clipsync_feed(&self) -> bool {
+        self.is_clipsync_linked() && self.show_clipsync_activity
+    }
+
+    /// Whether to tell clipsync about pastes: linked, and "Tell clipsync not to sync pastes" on.
+    pub fn tells_clipsync_about_pastes(&self) -> bool {
+        self.is_clipsync_linked() && self.tell_clipsync_about_pastes
     }
 
     /// The auto-delete interval in minutes (0: off).

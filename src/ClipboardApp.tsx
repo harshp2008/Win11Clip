@@ -26,6 +26,7 @@ import type { ActiveTab, SendOutcome, UserSettings } from './types/clipboard'
 import { ClipboardTab } from './components/clipboard/ClipboardTab'
 import { FOCUS_FIRST_ITEM_EVENT } from './components/clipboard/ClipboardTab'
 import { OverlayScrollbar } from './components/OverlayScrollbar'
+import { followsClipsyncFeed } from './utils/clipsyncLink'
 
 /**
  * Applies background opacity CSS variables based on user settings
@@ -98,7 +99,8 @@ function ClipboardApp({ initialTab }: { initialTab?: ActiveTab | null }) {
 
   const { history, isLoading, clearHistory, deleteItem, togglePin, pasteItem } =
     useClipboardHistory()
-  const clipsync = useClipsyncFeed(settings.show_clipsync_activity)
+  // Tiles, devices and Send to devices only while linked to clipsync (Settings, "Connect").
+  const clipsync = useClipsyncFeed(followsClipsyncFeed(settings))
   const pickerNotice = usePickerPasteGuard()
   // Send to devices: the result in words goes to the bottom notice, over the list, so no row
   // moves (Send flow B; the row's own "…" icon shows the progress).

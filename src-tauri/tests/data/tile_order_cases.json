@@ -1,0 +1,65 @@
+{
+  "about": "Where an incoming-image tile sits in the unpinned history (newest first): directly above the first older item. Read by src-tauri/tests/incoming_tiles.rs (tile_order.rs) and src/utils/tileOrder.test.ts, so the list and the popup agree. An item's slot is the tile it replaced.",
+  "cases": [
+    {
+      "name": "empty history: the tile is the only row",
+      "items": [],
+      "tile": { "opened_ms": 1000, "order": [500, 0, "tablet"] },
+      "position": 0
+    },
+    {
+      "name": "older local items: the tile goes on top",
+      "items": [{ "ts": 900 }, { "ts": 800 }],
+      "tile": { "opened_ms": 1000, "order": [500, 0, "tablet"] },
+      "position": 0
+    },
+    {
+      "name": "a local copy made after the tile opened stays above it",
+      "items": [{ "ts": 1200 }, { "ts": 900 }],
+      "tile": { "opened_ms": 1000, "order": [500, 0, "tablet"] },
+      "position": 1
+    },
+    {
+      "name": "a copy in the same millisecond as the tile is older (the tile is the newer one)",
+      "items": [{ "ts": 1000 }],
+      "tile": { "opened_ms": 1000, "order": null },
+      "position": 0
+    },
+    {
+      "name": "three finishing 2, 1, 3: the first goes below the second, which arrived already",
+      "items": [{ "ts": 1500, "slot": { "opened_ms": 1001, "order": [600, 0, "tablet"] } }, { "ts": 900 }],
+      "tile": { "opened_ms": 1000, "order": [500, 0, "tablet"] },
+      "position": 1
+    },
+    {
+      "name": "three finishing 2, 1, 3: the third goes above the second",
+      "items": [{ "ts": 1500, "slot": { "opened_ms": 1001, "order": [600, 0, "tablet"] } }, { "ts": 900 }],
+      "tile": { "opened_ms": 1002, "order": [700, 0, "tablet"] },
+      "position": 0
+    },
+    {
+      "name": "two clips in the same sender millisecond keep the counter's order",
+      "items": [{ "ts": 1500, "slot": { "opened_ms": 1001, "order": [600, 1, "tablet"] } }],
+      "tile": { "opened_ms": 1000, "order": [600, 0, "tablet"] },
+      "position": 1
+    },
+    {
+      "name": "two senders: the phone copied before the tablet, so it sits below",
+      "items": [{ "ts": 1500, "slot": { "opened_ms": 1000, "order": [650, 0, "tablet"] } }, { "ts": 900 }],
+      "tile": { "opened_ms": 1001, "order": [640, 0, "phone"] },
+      "position": 1
+    },
+    {
+      "name": "a tile without a sender's order compares landed items by when their tiles opened",
+      "items": [{ "ts": 1500, "slot": { "opened_ms": 1001, "order": [600, 0, "tablet"] } }, { "ts": 900 }],
+      "tile": { "opened_ms": 1002, "order": null },
+      "position": 0
+    },
+    {
+      "name": "everything newer: the tile goes at the end",
+      "items": [{ "ts": 2000 }, { "ts": 1800, "slot": { "opened_ms": 1700, "order": [900, 0, "phone"] } }],
+      "tile": { "opened_ms": 1000, "order": [500, 0, "tablet"] },
+      "position": 2
+    }
+  ]
+}

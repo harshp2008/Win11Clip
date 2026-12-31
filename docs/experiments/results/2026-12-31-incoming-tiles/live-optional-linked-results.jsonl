@@ -1,0 +1,36 @@
+{"check": "absent: Win11Clip starts", "ok": true, "detail": "G_SESSION_TYPE\n[Autostart] Configured spawn-at auto-update on login at /tmp/w11c-sandbox.I4AVYZ/home/.config/autostart/spawn-at-autoupdate.desktop\n[Autostart] The autostart entry was missing; created it\n[PasteSync] X11 synchronization connection is ready\n[XTest] Persistent X11 input client is ready\n", "case": "absent", "at": "21:09:18"}
+{"check": "absent: a copy reaches the history", "ok": true, "detail": "['W11C-OPT absent one']", "case": "absent", "at": "21:09:19"}
+{"check": "absent: the popup opens", "ok": true, "detail": "", "case": "absent", "at": "21:09:20"}
+{"check": "absent: a paste from the popup goes on", "ok": true, "detail": "05-aba3-b12fbadc8ef6:57@193 (mono=7639961.8 ms)\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[XTest] Keyboard mapping changed; refreshed paste keycodes\n[SimulatePaste] Paste sent via XTest\n", "case": "absent", "at": "21:09:23"}
+{"check": "absent: a second paste goes on", "ok": true, "detail": "f6ec-2dd7-4105-aba3-b12fbadc8ef6:57@193 (mono=7643497.5 ms)\n[FocusManager] Restoring focus to window: 1135\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[SimulatePaste] Paste sent via XTest\n", "case": "absent", "at": "21:09:26"}
+{"check": "absent: at most 0 clipsync log line", "ok": true, "detail": "[]", "case": "absent", "at": "21:09:51"}
+{"check": "absent: the clipsync command was not run", "ok": true, "detail": "0 runs", "case": "absent", "at": "21:09:51"}
+{"check": "absent: no send cue while Ctrl is held", "ok": true, "detail": "[]", "case": "absent", "at": "21:09:51"}
+{"check": "absent: Settings says clipsync is absent", "ok": true, "detail": "linked=true found=absent view=520 buttons=clipsync-unlink=404,591", "case": "absent", "at": "21:09:51"}
+{"check": "absent: Settings offers unlink", "ok": true, "detail": "['clipsync-unlink']", "case": "absent", "at": "21:09:52"}
+{"check": "absent: Win11Clip is still running", "ok": true, "detail": "", "case": "absent", "at": "21:09:52"}
+{"case_done": "absent", "at": "21:09:53"}
+{"check": "stopped: Win11Clip starts", "ok": true, "detail": "[RenderingEnv] Transparency enabled (no NVIDIA/AppImage detected)\n[Session] Detected X11 via XDG_SESSION_TYPE\n[PasteSync] X11 synchronization connection is ready\n[XTest] Persistent X11 input client is ready\n", "case": "stopped", "at": "21:09:53"}
+{"check": "stopped: a copy reaches the history", "ok": true, "detail": "['W11C-OPT stopped one', 'W11C-OPT absent one', 'W11C-OPT absent two']", "case": "stopped", "at": "21:09:54"}
+{"check": "stopped: the popup opens", "ok": true, "detail": "", "case": "stopped", "at": "21:09:54"}
+{"check": "stopped: a paste from the popup goes on", "ok": true, "detail": "05-aba3-b12fbadc8ef6:57@320 (mono=7674867.1 ms)\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[XTest] Keyboard mapping changed; refreshed paste keycodes\n[SimulatePaste] Paste sent via XTest\n", "case": "stopped", "at": "21:09:57"}
+{"check": "stopped: a second paste goes on", "ok": true, "detail": "f6ec-2dd7-4105-aba3-b12fbadc8ef6:57@320 (mono=7678407.8 ms)\n[FocusManager] Restoring focus to window: 1135\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[SimulatePaste] Paste sent via XTest\n", "case": "stopped", "at": "21:10:01"}
+{"check": "stopped: at most 1 clipsync log line", "ok": true, "detail": "['[clipsync] not running; pastes go on without telling it']", "case": "stopped", "at": "21:10:26"}
+{"check": "stopped: the clipsync command was not run", "ok": true, "detail": "0 runs", "case": "stopped", "at": "21:10:26"}
+{"check": "stopped: no send cue while Ctrl is held", "ok": true, "detail": "[]", "case": "stopped", "at": "21:10:26"}
+{"check": "stopped: Settings says clipsync is stopped", "ok": true, "detail": "linked=true found=stopped view=520 buttons=clipsync-unlink=404,591", "case": "stopped", "at": "21:10:26"}
+{"check": "stopped: Settings offers unlink", "ok": true, "detail": "['clipsync-unlink']", "case": "stopped", "at": "21:10:27"}
+{"check": "stopped: Win11Clip is still running", "ok": true, "detail": "", "case": "stopped", "at": "21:10:27"}
+{"case_done": "stopped", "at": "21:10:28"}
+{"check": "stopped-clean: Win11Clip starts", "ok": true, "detail": " Starting D-Bus event listener for theme changes\n[ThemeManager] Listening for theme change signals...\n[ThemeManager] Portal query failed: org.freedesktop.DBus.Error.UnknownMethod: No such interface \u201corg.freedesktop.portal.Settings\u201d on object at path /org/freedesktop/portal/desktop, trying fallbacks\n", "case": "stopped-clean", "at": "21:10:28"}
+{"check": "stopped-clean: a copy reaches the history", "ok": true, "detail": "['W11C-OPT stopped-clean one', 'W11C-OPT stopped one', 'W11C-OPT stopped two']", "case": "stopped-clean", "at": "21:10:29"}
+{"check": "stopped-clean: the popup opens", "ok": true, "detail": "", "case": "stopped-clean", "at": "21:10:29"}
+{"check": "stopped-clean: a paste from the popup goes on", "ok": true, "detail": "05-aba3-b12fbadc8ef6:57@447 (mono=7709430.6 ms)\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[XTest] Keyboard mapping changed; refreshed paste keycodes\n[SimulatePaste] Paste sent via XTest\n", "case": "stopped-clean", "at": "21:10:32"}
+{"check": "stopped-clean: a second paste goes on", "ok": true, "detail": "f6ec-2dd7-4105-aba3-b12fbadc8ef6:57@447 (mono=7712969.5 ms)\n[FocusManager] Restoring focus to window: 1135\n[SimulatePaste] Sending Paste (is_terminal=false)...\n[SimulatePaste] uinput unavailable: Failed to open /dev/uinput: No such file or directory (os error 2)\n[SimulatePaste] Paste sent via XTest\n", "case": "stopped-clean", "at": "21:10:36"}
+{"check": "stopped-clean: at most 0 clipsync log line", "ok": true, "detail": "[]", "case": "stopped-clean", "at": "21:11:01"}
+{"check": "stopped-clean: the clipsync command was not run", "ok": true, "detail": "0 runs", "case": "stopped-clean", "at": "21:11:01"}
+{"check": "stopped-clean: no send cue while Ctrl is held", "ok": true, "detail": "[]", "case": "stopped-clean", "at": "21:11:01"}
+{"check": "stopped-clean: Settings says clipsync is stopped", "ok": true, "detail": "linked=true found=stopped view=520 buttons=clipsync-unlink=404,591", "case": "stopped-clean", "at": "21:11:01"}
+{"check": "stopped-clean: Settings offers unlink", "ok": true, "detail": "['clipsync-unlink']", "case": "stopped-clean", "at": "21:11:01"}
+{"check": "stopped-clean: Win11Clip is still running", "ok": true, "detail": "", "case": "stopped-clean", "at": "21:11:01"}
+{"case_done": "stopped-clean", "at": "21:11:02"}

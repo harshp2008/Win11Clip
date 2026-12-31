@@ -18,6 +18,7 @@ import sys
 import time
 import traceback
 import zlib
+from pathlib import Path
 
 from harness import CONFIG, DATA, HERE, OUT, SANDBOX, Session, wait_for
 
@@ -74,6 +75,14 @@ echo "$(date +%s.%N) $*" >> {OUT}/clipsync.log
 
 RUN = [0]  # index of the running scenario, for file names
 
+# The clipsync every scenario that does not choose its own sees (run.sh --clipsync STATE):
+# "stopped-clean" (the default, as before 2026-12-31: no socket, a fake `clipsync` command on
+# PATH, as an installed clipsync that was stopped),
+# "absent" (no socket, no command), "stopped" (a socket file nobody listens on, the command on
+# PATH), "linked" (a running fake clipsync, linked) or "unlinked" (running, but Win11Clip's
+# link is off). Scenarios that test a clipsync state set it themselves.
+CLIPSYNC_STATE = os.environ.get("W11C_CLIPSYNC_STATE") or "stopped-clean"
+
 
 class Check:
     def __init__(self, name):
@@ -95,20 +104,33 @@ class Flow:
     def __init__(self, s: Session, check: Check):
         self.s, self.check = s, check
 
-    def start(self, target="gtk4", settings=None, clipsync=False, history=None, env=None):
+    def start(self, target="gtk4", settings=None, clipsync=None, history=None, env=None):
+        """clipsync: True (a running fake clipsync), False (none: no socket), or None, the
+        default, which follows W11C_CLIPSYNC_STATE for the whole run (CLIPSYNC_STATE)."""
         # Each scenario starts from a fresh app state (emoji recents would move the grid).
         for folder in (DATA, CONFIG):
             shutil.rmtree(folder, ignore_errors=True)
+        env = dict(env or {})
+        settings = dict(settings or {})
+        state = CLIPSYNC_STATE if clipsync is None and "CLIPSYNC_CONTROL_SOCKET" not in env else None
         fake = SANDBOX / "bin/clipsync"
-        fake.write_text(FAKE_CLIPSYNC)
-        fake.chmod(0o755)
+        if state == "absent":
+            fake.unlink(missing_ok=True)  # not installed: no command either
+        else:
+            fake.write_text(FAKE_CLIPSYNC)
+            fake.chmod(0o755)
         (OUT / "clipsync.log").write_text("")
         self.t = self.s.target(target)
-        env = dict(env or {})
-        if clipsync:
+        if clipsync or state in ("linked", "unlinked"):
             env["CLIPSYNC_CONTROL_SOCKET"] = self.s.fake_clipsync()
+        elif state == "stopped":
+            env["CLIPSYNC_CONTROL_SOCKET"] = self.s.stale_clipsync_socket()
+        if state == "unlinked":
+            settings["clipsync_linked"] = False
+        self.linked_running = "CLIPSYNC_CONTROL_SOCKET" in env and state != "unlinked" and (
+            clipsync or state == "linked") and settings.get("clipsync_linked", True) is not False
         self.s.start_app("--background", history=HISTORY if history is None else history,
-                         settings=settings or {}, **env)
+                         settings=settings, **env)
         time.sleep(3.5)
         self.toasts0 = len(self.s.toasts())
 
@@ -193,7 +215,18 @@ class Flow:
         return False
 
     def ignore_next_calls(self):
-        return [l for l in (OUT / "clipsync.log").read_text().splitlines() if l.endswith("ignore-next")]
+        """Every `ignore-next` clipsync was asked for: by the `clipsync` command, or over the
+        fake clipsync's control socket."""
+        cli = [l for l in (OUT / "clipsync.log").read_text().splitlines() if l.endswith("ignore-next")]
+        sock = [f"socket {line}" for _, line in getattr(self.s, "clipsync_requests", [])
+                if line == "ignore-next"]
+        return cli + sock
+
+    def tells(self, n):
+        """How many `ignore-next` to expect for n notices: n only while a running clipsync is
+        linked. Without one (absent, stopped, not linked) Win11Clip asks nothing: the command
+        talks to the daemon through the same socket, so it is not run (Win11Clip B74)."""
+        return n if self.linked_running else 0
 
     def no_new_toasts(self):
         new = self.s.toasts()[self.toasts0:]
@@ -210,7 +243,7 @@ def text_click(f: Flow):
     f.check("text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
     f.check("popup hides after a history paste", f.wait_hidden())
     f.check("target focused", f.s.focused() == f.t.title, f.s.focused())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
     f.no_new_toasts()
 
 
@@ -281,7 +314,7 @@ def image_click(f: Flow):
     f.click_popup(*HISTORY_ROWS[2])
     f.check("image arrives", f.t.wait_text(lambda x: x == "image 8x6"), f.t.text())
     f.check("popup hides", f.wait_hidden())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def terminal_shift(f: Flow):
@@ -375,7 +408,7 @@ def ctrl_enter_sends_selected(f: Flow):
 
 def ctrl_click_without_clipsync_pastes(f: Flow):
     """Without clipsync there is no Send to devices: Ctrl+click pastes as before."""
-    f.start()
+    f.start(clipsync=False)
     f.open("clipboard")
     f.click_popup(*HISTORY_ROWS[1], ctrl=True)
     f.check("Ctrl+click pastes", f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
@@ -416,7 +449,7 @@ def menu_actions(f: Flow):
 
 def menu_without_clipsync(f: Flow):
     """Without clipsync the menu has Pin and Delete only (Send to devices is hidden)."""
-    f.start()
+    f.start(clipsync=False)
     f.open("clipboard")
     f.open_menu()
     f.s.key(KEY_DOWN)  # Pin -> the second entry, which is Delete without clipsync
@@ -501,7 +534,7 @@ def emoji_single(f: Flow):
     f.open("emoji")
     f.emoji(0)
     f.check("one emoji arrives", f.t.wait_text(lambda x: x == FIRST_ROW_EMOJI[0]), f.t.text())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def emoji_multi(f: Flow):
@@ -531,7 +564,7 @@ def three_emojis(f: Flow):
         if not f.visible():
             break
     f.check("popup has keyboard focus again", f.s.popup_focused(), f.s.focused())
-    f.check("clipsync ignore-next once per emoji", len(f.ignore_next_calls()) == 3, f.ignore_next_calls())
+    f.check("clipsync told once per emoji (if linked and running)", len(f.ignore_next_calls()) == f.tells(3), f.ignore_next_calls())
     f.no_new_toasts()
     f.s.shot("emoji_multi")
     # Clicking the target ends the session like any focus loss.
@@ -813,7 +846,7 @@ def emoji_same_twice(f: Flow):
     f.emoji(1)
     f.check("the same emoji twice arrives twice", f.t.wait_text(lambda x: x == FIRST_ROW_EMOJI[1] * 2), f.t.text())
     # The clipboard already holds it the second time: clipsync would see no change.
-    f.check("ignore-next only for the first", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("ignore-next only for the first (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def emoji_keyboard(f: Flow):
@@ -1003,7 +1036,7 @@ def ctrl_hold_keyboard(f: Flow):
 
 def ctrl_hold_clipsync_absent(f: Flow):
     """No clipsync at all (no socket): holding Ctrl shows nothing, Ctrl+click pastes."""
-    f.start(env=DEBUG)
+    f.start(clipsync=False, env=DEBUG)
     f.open("clipboard")
     time.sleep(1.0)
     no_cue_while_holding(f, "absent")
@@ -1145,7 +1178,7 @@ def big_image_click(f: Flow):
     want = "image %dx%d" % BIG
     f.check("the picture arrives", f.t.wait_text(lambda x: x == want, 15), f.t.text())
     f.check("popup hides", f.wait_hidden())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def big_image_copy(f: Flow):
@@ -1216,8 +1249,30 @@ def main():
         name, _, count = arg.partition(":")
         names += [name] * int(count or 1)
     results = []
+    # Each scenario's result goes to disk as soon as it is known (results.jsonl, and
+    # summary.md rewritten), in W11C_RESULTS when run.sh --results DIR gives one (outside the
+    # sandbox, so it outlives the run); with --resume the scenarios already there are skipped.
+    live_dir = Path(os.environ.get("W11C_RESULTS") or OUT)
+    live = live_dir / f"gui-{CLIPSYNC_STATE}-results.jsonl"
+    summary = live_dir / f"gui-{CLIPSYNC_STATE}-summary.md"
+    resume = os.environ.get("W11C_RESUME") == "1"
+    if not resume:
+        live.unlink(missing_ok=True)
+    def earlier():
+        try:
+            return [json.loads(x) for x in live.read_text().splitlines() if x.strip()]
+        except (FileNotFoundError, ValueError):
+            return []
+    done = {}
+    for line in earlier():
+        done[line["scenario"]] = done.get(line["scenario"], 0) + 1
+    print(f"results: {live} (clipsync: {CLIPSYNC_STATE})", flush=True)
     for run, name in enumerate(names):
         RUN[0] = run
+        if done.get(name):
+            done[name] -= 1
+            print(f"== {name} (done in an earlier run, skipped)", flush=True)
+            continue
         print(f"== {name}", flush=True)
         check = Check(name)
         started = time.monotonic()
@@ -1236,11 +1291,23 @@ def main():
         (OUT / "app.log").unlink(missing_ok=True)
         results.append({"scenario": name, "ok": check.ok, "seconds": round(time.monotonic() - started, 1),
                         "checks": check.checks})
+        with live.open("a") as f:
+            f.write(json.dumps({**results[-1], "clipsync": CLIPSYNC_STATE,
+                                "at": time.strftime("%H:%M:%S")}, ensure_ascii=False) + "\n")
+        every = earlier()
+        failed = [r["scenario"] for r in every if not r["ok"]]
+        summary.write_text(
+            f"# GUI scenarios, clipsync {CLIPSYNC_STATE}: {sum(r['ok'] for r in every)}/{len(every)} passed\n\n"
+            f"Updated {time.strftime('%H:%M:%S')}, last: {name} {'PASS' if check.ok else 'FAIL'}; "
+            f"{len(names) - run - 1} to go\n" + (f"\nFailed: {', '.join(failed)}\n" if failed else ""))
         print(f"   {'PASS' if check.ok else 'FAIL'} {name}", flush=True)
     (OUT / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
-    passed = sum(r["ok"] for r in results)
-    print(f"\n{passed}/{len(results)} scenarios passed")
-    sys.exit(0 if passed == len(results) else 1)
+    every = earlier()
+    passed = sum(r["ok"] for r in every)
+    checks = [c for r in every for c in r["checks"]]
+    print(f"\n{passed}/{len(every)} scenarios passed ({sum(c['ok'] for c in checks)}/{len(checks)} checks)"
+          + (" with the earlier runs" if resume else ""))
+    sys.exit(0 if passed == len(every) else 1)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ pub(crate) fn start_clipsync_feed(
             || CLIPSYNC_FEED_ON.load(Ordering::SeqCst),
             &feed,
             |mut view| {
+                log_tiles(&view);
                 let credits = std::mem::take(&mut view.credits);
                 if !credits.is_empty() {
                     let mut manager = clipboard_manager.lock();
@@ -72,25 +73,58 @@ pub(crate) fn start_clipsync_feed(
     });
 }
 
-/// The device a new clipboard item of `kind` came from, if clipsync just delivered one.
+/// The device a new clipboard item of `kind` came from, if clipsync just delivered one, and
+/// the tile it replaces (the item then goes in the tile's place, tile_order.rs). The windows
+/// hear of the tile going only once the item is in the history (`tell_tiles`): told before,
+/// the rows below would move up and back while a big image is stored.
 pub(crate) fn claim_source(
-    app: &AppHandle,
     feed: &Mutex<Feed>,
     kind: FeedKind,
-) -> Option<clipsync_feed::ItemSource> {
+) -> (Option<clipsync_feed::Claimed>, Option<clipsync_feed::View>) {
     let mut feed = feed.lock();
     let shown_before = feed.view().pending.len();
-    let source = feed.claim(kind, std::time::Instant::now());
-    if let Some(source) = &source {
+    let source = feed.claim_tile(kind, std::time::Instant::now());
+    if let Some(claimed) = &source {
         println!(
-            "[clipsync] new {kind:?} item came from {}",
-            source.device_id
+            "[clipsync] new {kind:?} item came from {}{}",
+            claimed.source.device_id,
+            if claimed.slot.is_some() {
+                ", in its tile's place"
+            } else {
+                ""
+            }
         );
     }
-    if feed.view().pending.len() != shown_before {
-        let _ = app.emit("clipsync-feed", feed.view());
+    let changed = (feed.view().pending.len() != shown_before).then(|| feed.view());
+    (source, changed)
+}
+
+/// Tells the windows the tiles changed (after the item that replaced one was added).
+fn tell_tiles(app: &AppHandle, view: Option<clipsync_feed::View>) {
+    if let Some(view) = view {
+        log_tiles(&view);
+        let _ = app.emit("clipsync-feed", view);
     }
-    source
+}
+
+/// Logs the placeholder tiles when their count changes (counts only, no content). The live
+/// check (scripts/clipsync-live, `--slow`) times these lines.
+fn log_tiles(view: &clipsync_feed::View) {
+    static LAST: parking_lot::Mutex<(usize, usize)> = parking_lot::const_mutex((0, 0));
+    let arriving = view
+        .pending
+        .iter()
+        .filter(|p| p.state == clipsync_feed::State::Arriving)
+        .count();
+    let tiles = (arriving, view.pending.len() - arriving);
+    let mut last = LAST.lock();
+    if *last != tiles {
+        *last = tiles;
+        println!(
+            "[clipsync] placeholders: {} arriving, {} failed",
+            tiles.0, tiles.1
+        );
+    }
 }
 
 /// Polls the system clipboard and adds new text, rich text and images to the history (skipping
@@ -145,9 +179,10 @@ pub(crate) fn start_clipboard_watcher(
 
                         // Try to get HTML content for rich text support
                         let html = manager.get_current_html();
-                        let source = claim_source(&app, &feed, FeedKind::Text);
-                        let credited = source.as_ref().map(|s| s.device_id.clone());
-                        manager.set_next_source(source);
+                        let (claimed, tiles) = claim_source(&feed, FeedKind::Text);
+                        let credited = claimed.as_ref().map(|c| c.source.device_id.clone());
+                        manager.set_next_slot(claimed.as_ref().and_then(|c| c.slot.clone()));
+                        manager.set_next_source(claimed.map(|c| c.source));
 
                         if let Some(item) = manager.add_text(text, html) {
                             feed.lock().note_item(
@@ -158,6 +193,7 @@ pub(crate) fn start_clipboard_watcher(
                             );
                             let _ = app.emit("clipboard-changed", &item);
                         }
+                        tell_tiles(&app, tiles);
                     }
                 }
             }
@@ -177,9 +213,10 @@ pub(crate) fn start_clipboard_watcher(
                 if Some(hash) != last_image_hash {
                     last_image_hash = Some(hash);
                     last_text_hash = None;
-                    let source = claim_source(&app, &feed, FeedKind::Image);
-                    let credited = source.as_ref().map(|s| s.device_id.clone());
-                    manager.set_next_source(source);
+                    let (claimed, tiles) = claim_source(&feed, FeedKind::Image);
+                    let credited = claimed.as_ref().map(|c| c.source.device_id.clone());
+                    manager.set_next_slot(claimed.as_ref().and_then(|c| c.slot.clone()));
+                    manager.set_next_source(claimed.map(|c| c.source));
                     if let Some(item) = manager.add_image(image_data, hash) {
                         feed.lock().note_item(
                             &item.id,
@@ -189,6 +226,7 @@ pub(crate) fn start_clipboard_watcher(
                         );
                         let _ = app.emit("clipboard-changed", &item);
                     }
+                    tell_tiles(&app, tiles);
                 }
             }
         }

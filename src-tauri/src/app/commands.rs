@@ -40,6 +40,9 @@ pub(crate) async fn send_item_to_devices(
 
 /// [`send_item_to_devices`]'s work: clipsync's answer (`sent`), or why nothing was sent.
 async fn send_item(state: &State<'_, AppState>, id: String) -> Result<String, String> {
+    if !UserSettingsManager::new().load().is_clipsync_linked() {
+        return Err("Win11Clip is not linked to clipsync".into());
+    }
     let _paste_guard = state.paste_gate.lock().await;
     let socket = clipsync_feed::socket_path().ok_or("clipsync is not running")?;
     let (item, pending) = {
@@ -180,9 +183,12 @@ pub(crate) fn set_user_settings(
     let manager = UserSettingsManager::new();
     // The start-at-login choice is only written by `set_start_at_login`; a window holding an
     // older copy of the settings must not overwrite it.
-    new_settings.start_at_login = manager.load().start_at_login;
+    // The same for the clipsync link: only `set_clipsync_link` writes it.
+    let stored = manager.load();
+    new_settings.start_at_login = stored.start_at_login;
+    new_settings.clipsync_linked = stored.clipsync_linked;
     manager.save(&new_settings)?;
-    CLIPSYNC_FEED_ON.store(new_settings.show_clipsync_activity, Ordering::SeqCst);
+    CLIPSYNC_FEED_ON.store(new_settings.follows_clipsync_feed(), Ordering::SeqCst);
 
     // Update clipboard manager's max history size if it changed
     {
@@ -414,4 +420,56 @@ pub(crate) async fn finish_setup(app: AppHandle) -> Result<(), String> {
     let _ = app.emit("setup_complete", ());
 
     Ok(())
+}
+
+/// What Settings shows about clipsync: the link, and whether clipsync runs here, is installed
+/// but stopped, or is not installed (clipsync_link.rs).
+#[tauri::command]
+pub(crate) async fn get_clipsync_link() -> Result<clipsync_link::LinkState, String> {
+    let linked = UserSettingsManager::new().load().is_clipsync_linked();
+    let found = tauri::async_runtime::spawn_blocking(clipsync_link::detect_here)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(clipsync_link::LinkState { linked, found })
+}
+
+/// Links (Connect) or unlinks Win11Clip from clipsync: only Win11Clip's own setting changes,
+/// clipsync keeps running as it was. Every window hears `app-settings-changed`; the feed
+/// connects or goes within a second.
+#[tauri::command]
+pub(crate) fn set_clipsync_link(app: AppHandle, linked: bool) -> Result<(), String> {
+    let manager = UserSettingsManager::new();
+    let mut settings = manager.load();
+    settings.clipsync_linked = Some(linked);
+    manager.save(&settings)?;
+    CLIPSYNC_FEED_ON.store(settings.follows_clipsync_feed(), Ordering::SeqCst);
+    println!(
+        "[Settings] clipsync {}",
+        if linked { "linked" } else { "unlinked" }
+    );
+    app.emit("app-settings-changed", &settings)
+        .map_err(|e| format!("Failed to emit settings changed event: {e}"))
+}
+
+/// "Start and connect": starts clipsync's user service (the user asked for it in Settings),
+/// waits until it answers, then links. Nothing is installed.
+#[tauri::command]
+pub(crate) async fn start_clipsync_and_link(
+    app: AppHandle,
+) -> Result<clipsync_link::LinkState, String> {
+    let found = tauri::async_runtime::spawn_blocking(clipsync_link::start_and_wait)
+        .await
+        .map_err(|e| e.to_string())??;
+    set_clipsync_link(app, true)?;
+    Ok(clipsync_link::LinkState {
+        linked: true,
+        found,
+    })
+}
+
+/// Opens clipsync's setup guide in the browser, once the user confirmed it in Settings.
+#[tauri::command]
+pub(crate) fn open_clipsync_setup() -> Result<(), String> {
+    println!("[Settings] opening clipsync's setup guide");
+    clipsync_link::open_setup_guide()
 }

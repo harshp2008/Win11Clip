@@ -2,7 +2,14 @@
 # Runs a script of this folder inside a nested, headless GNOME Shell that cannot touch your
 # desktop: no /dev/uinput, a private session bus, home, /run, /tmp and network.
 #
-#   scripts/gui-test/run.sh [--binary PATH] [--keep] SCRIPT.py [ARGS...]
+#   scripts/gui-test/run.sh [--binary PATH] [--keep] [--clipsync STATE] [--results DIR]
+#                           [--resume] SCRIPT.py [ARGS...]
+#
+# --clipsync STATE  what clipsync looks like to the scenarios that do not choose (flows.py):
+#                   stopped-clean (default), absent, stopped, linked, unlinked
+# --results DIR     write each scenario's result there as it finishes (gui-STATE-results.jsonl,
+#                   gui-STATE-summary.md); default: out/ in the sandbox
+# --resume          keep that file and skip the scenarios it already has
 #
 # See docs/testing/gui-tests.md.
 set -euo pipefail
@@ -11,10 +18,16 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 binary="$repo/src-tauri/target/release/win11clip-bin"
 keep=0
+clipsync_state=""
+results=""
+resume=0
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --binary) binary="$(realpath "$2")"; shift 2 ;;
     --keep) keep=1; shift ;;
+    --clipsync) clipsync_state="$2"; shift 2 ;;
+    --results) mkdir -p "$2"; results="$(realpath "$2")"; shift 2 ;;
+    --resume) resume=1; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -75,6 +88,8 @@ env_args=(
   --setenv W11C_SANDBOX "$sandbox" --setenv W11C_EXTRA_EXTENSIONS "$extra"
   --setenv W11C_TEST_UINPUT_SOCKET "$sandbox/uinput.sock"
   --setenv PYTHONPATH "$here" --setenv PYTHONDONTWRITEBYTECODE 1
+  --setenv W11C_CLIPSYNC_STATE "$clipsync_state" --setenv W11C_RESULTS "$results"
+  --setenv W11C_RESUME "$resume"
 )
 gpu=(); [[ -e /dev/dri/renderD128 ]] && gpu=(--dev-bind /dev/dri/renderD128 /dev/dri/renderD128)
 
@@ -83,6 +98,7 @@ nice bwrap --ro-bind / / --dev /dev "${gpu[@]}" --proc /proc \
   --bind "$sandbox" "$sandbox" --tmpfs "$HOME" \
   --bind "$sandbox/fake-input" /sys/class/input --dir /dev/input --bind "$sandbox/fake-event99" /dev/input/event99 --ro-bind "$repo" "$repo" \
   ${W11C_EXTRA_RO:+--ro-bind "$W11C_EXTRA_RO" "$W11C_EXTRA_RO"} \
+  ${results:+--bind "$results" "$results"} \
   --unshare-pid --unshare-net --unshare-ipc --die-with-parent --new-session \
   --chdir "$sandbox" "${env_args[@]}" \
   dbus-run-session -- python3 "$here/$script" "$@"

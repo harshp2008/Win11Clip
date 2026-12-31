@@ -25,4 +25,5 @@ export const DEFAULT_SETTINGS: UserSettings = {
   tell_clipsync_about_pastes: true,
   clipsync_command: '',
   show_clipsync_activity: true,
+  clipsync_linked: false,
 }

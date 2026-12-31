@@ -72,7 +72,9 @@ Shared parts are in `components/common/` (search bar, category strip, picker fra
   desktop.
 - **`shortcut_manager/`**: Super+V, Super+. and the rest on every desktop. `mod.rs` maps the
   files: one per desktop family, plus `conflicts.rs` and `instructions.rs`.
-- **`clipsync_notify.rs`, `clipsync_feed.rs`**: the optional link to clipsync.
+- **`clipsync_notify.rs`, `clipsync_feed.rs`, `clipsync_link.rs`, `tile_order.rs`**: the
+  optional link to clipsync: the paste notice, the status feed, finding and linking clipsync
+  (Settings), and where an arriving image goes in the history.
 - **`send_outcome.rs`**: what the popup says after Send to devices ("Sent to Pixel", "Not sent:
   clipsync is paused"), from clipsync's answer and the devices its feed lists.
 - **`user_settings.rs`**: settings.
@@ -129,13 +131,27 @@ listens to: `history-sync` (whole list), `history-cleared`, `app-settings-change
 
 ## clipsync (optional)
 
-clipsync is a separate program that syncs the clipboard between devices. Win11Clip:
+clipsync is a separate program that syncs the clipboard between devices. Nothing in the
+package, the installer or the start-up depends on it. Whether Win11Clip uses it at all is the
+`clipsync_linked` setting (`is_clipsync_linked()` in `user_settings.rs`; a file without the key
+counts as linked when either clipsync switch is on). `clipsync_link.rs` finds clipsync (the
+socket's `status`, else its user service or command) and backs the four Settings commands
+(`get_clipsync_link`, `set_clipsync_link`, `start_clipsync_and_link`, `open_clipsync_setup` in `app/commands.rs`); the
+Settings group is `src/components/settings/ClipsyncSection.tsx` (texts in
+`src/utils/clipsyncLink.ts`). While linked, Win11Clip:
 
-- runs `clipsync ignore-next` before each paste (`clipsync_notify.rs`), so pastes are not
+- sends `ignore-next` before each paste (`clipsync_notify.rs`), so pastes are not
   synced as new copies;
 - reads clipsync's status feed on its control socket (`clipsync_feed.rs`, thread in
   `app/watchers.rs`) for devices, placeholders for arriving images, and the device a new item
   came from; the page gets it as `clipsync-feed` (`hooks/useClipsyncFeed.ts`);
+- incoming-image tiles: the feed model keeps one `Pending` per clip on its way, keyed by the
+  sender's order (`clipsync_feed.rs`); the popup places each among the unpinned items
+  (`src/utils/tileOrder.ts`, `ClipboardTab.tsx`, drawn by `ClipsyncPendingTile.tsx` with the
+  words of `src/utils/tileText.ts`), and the clipboard watcher inserts the arriving image at the
+  same place with the tile's key (`tile_order.rs`, `ClipboardManager::insert_item`), telling
+  the windows the tile went only after the item is stored (`app/watchers.rs`). Tiles are never
+  in `history.json`;
 - Send to devices: `send_item_to_devices` in `app/commands.rs`; its answer in plain words:
   `send_outcome.rs`. The popup's hold-Ctrl send mode: `src/utils/sendMode.ts` (the rules,
   unit tested) and `src/hooks/useSendMode.ts`, used by `ClipboardTab.tsx` (which row shows the

@@ -124,9 +124,11 @@ export function useClipboardHistory() {
     const setupListeners = async () => {
       const uChanged = await listen<ClipboardItem>('clipboard-changed', async () => {
         // Backend emits the event and already enforces trimming. Fetch full history
-        // to keep frontend in sync with backend limits and ordering.
+        // to keep frontend in sync with backend limits and ordering. Without the loading
+        // state: that swaps the list for a spinner, so the rows are made again and a scrolled
+        // list jumps back to the top at every new item (Win11Clip B78).
         try {
-          await fetchHistory()
+          await loadHistory()
         } catch (e) {
           console.warn('[useClipboardHistory] Failed to refresh history on clipboard-changed', e)
         }
@@ -140,7 +142,7 @@ export function useClipboardHistory() {
       const uCleared = await listen('history-cleared', async () => {
         console.log('[useClipboardHistory] history-cleared event received')
         try {
-          await fetchHistory()
+          await loadHistory()
         } catch (e) {
           console.warn('[useClipboardHistory] Failed to refresh history on history-cleared', e)
         }
@@ -170,7 +172,7 @@ export function useClipboardHistory() {
       unlistenCleared?.()
       unlistenSync?.()
     }
-  }, [loadHistory, fetchHistory])
+  }, [loadHistory])
 
   return {
     history,
