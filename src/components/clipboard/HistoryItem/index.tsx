@@ -229,6 +229,7 @@ export const HistoryItem = forwardRef<HTMLDivElement, HistoryItemProps>(function
       onPointerEnter={onHoverChange ? () => onHoverChange(true) : undefined}
       onPointerLeave={onHoverChange ? () => onHoverChange(false) : undefined}
       data-send-cue={sendCue || undefined}
+      data-item-id={item.id}
       role="button"
       tabIndex={isFocused ? 0 : -1}
       onKeyDown={(e) => {

@@ -3,7 +3,7 @@
  * tiles, keyboard selection, the footer hints, and Send flow B's send mode (hold Ctrl while
  * clipsync runs: the row under the pointer, else the selected one, shows the send cue).
  */
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
+import { useState, useMemo, useRef, useEffect, useCallback, useLayoutEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { clsx } from 'clsx'
@@ -18,6 +18,7 @@ import { HistoryItem } from './HistoryItem'
 import { ClipsyncPendingTile } from './ClipsyncPendingTile'
 import { useHistoryKeyboardNavigation } from '../../hooks/useHistoryKeyboardNavigation'
 import { useSendMode } from '../../hooks/useSendMode'
+import { placeTiles } from '../../utils/tileOrder'
 
 /** Sent when the shortcut switches an open popup to this tab: focus the first item. */
 export const FOCUS_FIRST_ITEM_EVENT = 'w11c-focus-first-item'
@@ -56,7 +57,7 @@ export function ClipboardTab(props: {
     sendToDevices,
   } = props
   const canSend = clipsync.available
-  const pendingTiles = clipsync.pending.map((p) => (
+  const tile = (p: ClipsyncView['pending'][number]) => (
     <ClipsyncPendingTile
       key={`pending-${p.id}`}
       pending={p}
@@ -64,7 +65,7 @@ export function ClipboardTab(props: {
       secondaryOpacity={secondaryOpacity}
       onDismiss={dismissPending}
     />
-  ))
+  )
 
   const [searchQuery, setSearchQuery] = useState('')
   const [isRegexMode, setIsRegexMode] = useState(false)
@@ -281,6 +282,78 @@ export function ClipboardTab(props: {
 
   const showSections = !searchQuery && pinnedItems.length > 0
 
+  // Incoming-image tiles sit among the unpinned items, where each image will land
+  // (tileOrder.ts); none while searching.
+  const placedTiles = useMemo(
+    () => (searchQuery ? new Map() : placeTiles(unpinnedItems, clipsync.pending)),
+    [searchQuery, unpinnedItems, clipsync.pending]
+  )
+  const tilesAt = (offset: number) => (placedTiles.get(offset) ?? []).map(tile)
+  const tileCount = searchQuery ? 0 : clipsync.pending.length
+
+  // No jumps: while the list is scrolled away from the top, the first row on screen keeps its
+  // place when tiles or items appear above it (at the top, new things show at the top as a new
+  // copy does). A tile and its image have the same height, so the swap itself moves nothing.
+  const listRef = useRef<HTMLDivElement>(null)
+  const anchor = useRef<{ selector: string; top: number } | null>(null)
+  const scroller = useCallback(
+    () => (listRef.current?.closest('.overflow-y-auto') as HTMLElement | null) ?? null,
+    []
+  )
+  const recordAnchor = useCallback(() => {
+    const list = listRef.current
+    const sc = scroller()
+    anchor.current = null
+    if (!list || !sc) return
+    const top = sc.getBoundingClientRect().top
+    for (const row of list.querySelectorAll<HTMLElement>('[data-item-id],[data-tile-id]')) {
+      const r = row.getBoundingClientRect()
+      if (r.bottom > top) {
+        const selector = row.dataset.itemId
+          ? `[data-item-id="${CSS.escape(row.dataset.itemId)}"]`
+          : `[data-tile-id="${row.dataset.tileId}"]`
+        anchor.current = { selector, top: r.top }
+        return
+      }
+    }
+  }, [scroller])
+  const hasList = !isLoading && history.length > 0
+  useEffect(() => {
+    const sc = scroller()
+    if (!sc) return
+    sc.addEventListener('scroll', recordAnchor, { passive: true })
+    return () => sc.removeEventListener('scroll', recordAnchor)
+  }, [scroller, recordAnchor, hasList])
+  useLayoutEffect(() => {
+    const sc = scroller()
+    const a = anchor.current
+    if (sc && a && sc.scrollTop > 0) {
+      const row = listRef.current?.querySelector(a.selector)
+      const delta = row ? row.getBoundingClientRect().top - a.top : 0
+      if (Math.abs(delta) >= 1) {
+        sc.scrollTop += delta
+        invoke('debug_log', {
+          message: `tiles: kept the rows in place (${Math.round(delta)} px)`,
+        }).catch(() => {})
+      }
+    }
+    recordAnchor()
+  }, [placedTiles, unpinnedItems, scroller, recordAnchor])
+  useEffect(() => {
+    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1): rows and tiles in order.
+    const list = listRef.current
+    if (!list) return
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-item-id],[data-tile-id]')].map(
+      (r) => {
+        const h = Math.round(r.getBoundingClientRect().height)
+        return r.dataset.tileId
+          ? `tile:${r.dataset.tileState}:${r.dataset.tilePhase}:${h}`
+          : `item:${r.dataset.itemId?.slice(0, 8)}:${h}`
+      }
+    )
+    invoke('debug_log', { message: `tiles: rows=${rows.join(',')}` }).catch(() => {})
+  }, [placedTiles, unpinnedItems])
+
   // Flat item array for keyboard navigation
   const visibleItems = showSections && !pinnedExpanded ? unpinnedItems : filteredHistory
 
@@ -355,8 +428,8 @@ export function ClipboardTab(props: {
   }
 
   if (history.length === 0) {
-    if (pendingTiles.length > 0) {
-      return <div className="flex flex-col gap-2 py-3 px-[16px]">{pendingTiles}</div>
+    if (tileCount > 0) {
+      return <div className="flex flex-col gap-2 py-3 px-[16px]">{tilesAt(0)}</div>
     }
     return <EmptyState isDark={isDark} />
   }
@@ -403,11 +476,11 @@ export function ClipboardTab(props: {
         </div>
       ) : (
         <div
+          ref={listRef}
           className="flex flex-col gap-2 py-3 px-[16px]"
           role="listbox"
           aria-label="Clipboard history"
         >
-          {!searchQuery && pendingTiles}
           {showSections ? (
             <>
               <button
@@ -462,7 +535,7 @@ export function ClipboardTab(props: {
                     onSendToDevices={canSend ? sendToDevices : undefined}
                   />
                 ))}
-              {unpinnedItems.length > 0 && (
+              {unpinnedItems.length + tileCount > 0 && (
                 <div className="flex items-center gap-1.5 px-1 py-1 text-xs dark:text-win11-text-tertiary text-win11Light-text-tertiary">
                   <History size={12} />
                   <span>Recent</span>
@@ -471,7 +544,8 @@ export function ClipboardTab(props: {
               )}
               {unpinnedItems.map((item, offset) => {
                 const idx = pinnedItems.length + offset
-                return (
+                return [
+                  ...tilesAt(offset),
                   <HistoryItem
                     key={item.id}
                     ref={(el) => {
@@ -492,34 +566,39 @@ export function ClipboardTab(props: {
                     enableSmartActions={settings.enable_smart_actions}
                     enableUiPolish={settings.enable_ui_polish}
                     onSendToDevices={canSend ? sendToDevices : undefined}
-                  />
-                )
+                  />,
+                ]
               })}
+              {tilesAt(unpinnedItems.length)}
             </>
           ) : (
-            filteredHistory.map((item, idx) => (
-              <HistoryItem
-                key={item.id}
-                ref={(el) => {
-                  historyItemRefs.current[idx] = el
-                }}
-                item={item}
-                index={idx}
-                isFocused={idx === focusedIndex}
-                sendCue={idx === cueIndex}
-                onHoverChange={hoverChange(idx)}
-                onPaste={onPaste}
-                onDelete={deleteItem}
-                onTogglePin={togglePin}
-                onFocus={() => setFocusedIndex(idx)}
-                isDark={isDark}
-                secondaryOpacity={secondaryOpacity}
-                isCompact={isCompact}
-                enableSmartActions={settings.enable_smart_actions}
-                enableUiPolish={settings.enable_ui_polish}
-                onSendToDevices={canSend ? sendToDevices : undefined}
-              />
-            ))
+            [
+              ...filteredHistory.map((item, idx) => [
+                ...tilesAt(idx),
+                <HistoryItem
+                  key={item.id}
+                  ref={(el) => {
+                    historyItemRefs.current[idx] = el
+                  }}
+                  item={item}
+                  index={idx}
+                  isFocused={idx === focusedIndex}
+                  sendCue={idx === cueIndex}
+                  onHoverChange={hoverChange(idx)}
+                  onPaste={onPaste}
+                  onDelete={deleteItem}
+                  onTogglePin={togglePin}
+                  onFocus={() => setFocusedIndex(idx)}
+                  isDark={isDark}
+                  secondaryOpacity={secondaryOpacity}
+                  isCompact={isCompact}
+                  enableSmartActions={settings.enable_smart_actions}
+                  enableUiPolish={settings.enable_ui_polish}
+                  onSendToDevices={canSend ? sendToDevices : undefined}
+                />,
+              ]),
+              ...tilesAt(filteredHistory.length),
+            ]
           )}
         </div>
       )}
