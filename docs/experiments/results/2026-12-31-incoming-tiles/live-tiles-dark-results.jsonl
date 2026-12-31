@@ -1,0 +1,56 @@
+{"check": "Win11Clip follows the feed (linked)", "ok": true, "detail": "ener for theme changes\n[clipsync] feed connected\n[ThemeManager] Portal query failed: org.freedesktop.DBus.Error.UnknownMethod: No such interface \u201corg.freedesktop.portal.Settings\u201d on object at path /org/freedesktop/portal/desktop, trying fallbacks\n[ThemeManager] Listening for theme change signals...\n", "case": null, "at": "21:12:54"}
+{"check": "the popup opens", "ok": true, "detail": "", "case": null, "at": "21:12:55"}
+{"check": "one: the tile shows at once", "ok": true, "detail": "0.02 s", "case": "one", "at": "21:12:56"}
+{"check": "one: the tile sits in Recent, under the pinned item", "ok": true, "detail": "[('item', 'seed-1', ''), ('tile', '1', 'arriving'), ('item', 'seed-2', '')]", "case": "one", "at": "21:12:56"}
+{"check": "one: the tile shows the phase", "ok": true, "detail": "[('tile', '1', 'arriving', 'forwarding', 131, 247)]", "case": "one", "at": "21:12:56"}
+{"check": "one: the image reaches the history", "ok": true, "detail": "[640]", "case": "one", "at": "21:12:58"}
+{"check": "one: credited to the tablet, with its tile's key", "ok": true, "detail": "{'opened_ms': 1798731776733, 'order': [1798731776730, 0, 'w11c-test-tablet']}", "case": "one", "at": "21:12:58"}
+{"check": "one: the image took the tile's place (same top, same height)", "ok": true, "detail": "tile ('tile', '1', 'arriving', 'sending', 131, 247) item ('item', '5b77e544-7ba2-49ef-a24e-227584e80109', '', '', 131, 247)", "case": "one", "at": "21:12:58"}
+{"check": "one: the row below did not move", "ok": true, "detail": "('item', 'seed-2', '', '', 57, 385) now 385", "case": "one", "at": "21:12:58"}
+{"check": "one: the rows below never moved while it landed", "ok": true, "detail": "[]", "case": "one", "at": "21:12:58"}
+{"case_done": "one", "at": "21:12:58"}
+{"check": "three: three tiles", "ok": true, "detail": "[('tile', '4', 'arriving', 'sending', 131, 247), ('tile', '3', 'arriving', 'sending', 131, 385), ('tile', '2', 'arriving', 'sending', 131, 522)]", "case": "three", "at": "21:12:58"}
+{"check": "three: the second landed between the others' tiles", "ok": true, "detail": "[('item', 'seed-1', '', '', 57, 157), ('tile', '4', 'arriving', 'sending', 131, 247), ('item', 'c7380e1d-7661-441d-90bb-0be5ed18785a', '', '', 131, 385), ('tile', '2', 'arriving', 'sending', 131, 522), ('item', '5b77e544-7ba2-49ef-a24e-227584e80109', '', '', 131, 660)]", "case": "three", "at": "21:13:02"}
+{"check": "three: the history is in the sender's order (3, 2, 1)", "ok": true, "detail": "[643, 642, 641, 640]", "case": "three", "at": "21:13:04"}
+{"case_done": "three", "at": "21:13:04"}
+{"check": "big: the image reaches the history", "ok": true, "detail": "[2000, 643, 642]", "case": "big", "at": "21:13:10"}
+{"check": "big: in the tile's place", "ok": true, "detail": "('tile', '5', 'arriving', 'sending', 131, 247) ('item', 'f7b9da00-0c98-4354-ab7b-c3a32841c7df', '', '', 131, 247)", "case": "big", "at": "21:13:10"}
+{"case_done": "big", "at": "21:13:10"}
+{"check": "failure: the tile says it failed", "ok": true, "detail": "[('tile', '6', 'failed', 'failed', 131, 247)]", "case": "failure", "at": "21:13:10"}
+{"check": "failure: nothing lost or reordered", "ok": true, "detail": "", "case": "failure", "at": "21:13:10"}
+{"check": "failure: its x closes it", "ok": true, "detail": "[]", "case": "failure", "at": "21:13:11"}
+{"check": "failure: still nothing lost or reordered", "ok": true, "detail": "", "case": "failure", "at": "21:13:11"}
+{"case_done": "failure", "at": "21:13:11"}
+{"check": "timeout: the tile fails", "ok": true, "detail": "[('tile', '7', 'failed', 'timed_out', 131, 247)]", "case": "timeout", "at": "21:13:11"}
+{"check": "timeout: a late frame brings it back", "ok": true, "detail": "[('tile', '7', 'arriving', 'forwarding', 131, 247)]", "case": "timeout", "at": "21:13:12"}
+{"check": "timeout: the late image lands in its place", "ok": true, "detail": "('tile', '7', 'arriving', 'sending', 131, 247) ('item', '31565e40-96e4-47ed-b7ba-e72c2b098a07', '', '', 131, 247)", "case": "timeout", "at": "21:13:13"}
+{"case_done": "timeout", "at": "21:13:13"}
+{"check": "two senders: three tiles", "ok": true, "detail": "[('tile', '10', 'arriving', 'sending', 131, 247), ('tile', '9', 'arriving', 'sending', 131, 385), ('tile', '8', 'arriving', 'sending', 131, 522)]", "case": "two-senders", "at": "21:13:13"}
+{"check": "two senders: in the order they copied (tablet, phone, tablet)", "ok": true, "detail": "[(647, 'Test tablet'), (646, 'Test phone'), (645, 'Test tablet')]", "case": "two-senders", "at": "21:13:19"}
+{"case_done": "two-senders", "at": "21:13:19"}
+{"check": "restart: Win11Clip reconnects", "ok": true, "detail": "", "case": "restart", "at": "21:13:21"}
+{"check": "restart: the tile says it did not arrive (clipsync restarted)", "ok": true, "detail": "[('tile', '11', 'failed', 'sending', 131, 247)]", "case": "restart", "at": "21:13:21"}
+{"check": "restart: the same clip comes back to life", "ok": true, "detail": "[('tile', '11', 'arriving', 'forwarding', 131, 247)]", "case": "restart", "at": "21:13:21"}
+{"check": "restart: it lands in its tile's place", "ok": true, "detail": "('tile', '11', 'arriving', 'sending', 131, 247) ('item', '7bf93e47-283d-4801-b807-506d35156a10', '', '', 131, 247)", "case": "restart", "at": "21:13:21"}
+{"case_done": "restart", "at": "21:13:21"}
+{"check": "click: a click on a tile pastes nothing and keeps the popup open", "ok": true, "detail": "", "case": "click", "at": "21:13:23"}
+{"check": "click: the tile is still there", "ok": true, "detail": "[('tile', '12', 'arriving', 'sending', 131, 247)]", "case": "click", "at": "21:13:23"}
+{"case_done": "click", "at": "21:13:23"}
+{"check": "scrolled: the list is scrolled", "ok": true, "detail": "[('item', 'seed-1', '', '', 57, -167), ('item', 'f291a6ac-4a98-4078-94d1-c3ea7eb17156', '', '', 131, -77)]", "case": "scrolled", "at": "21:13:26"}
+{"check": "scrolled: the rows on screen kept their place", "ok": true, "detail": "('item', '7bf93e47-283d-4801-b807-506d35156a10', '', '', 131, 61) now 61", "case": "scrolled", "at": "21:13:26"}
+{"check": "scrolled: still in place once the image landed", "ok": true, "detail": "('item', '7bf93e47-283d-4801-b807-506d35156a10', '', '', 131, 61) now 61", "case": "scrolled", "at": "21:13:27"}
+{"case_done": "scrolled", "at": "21:13:30"}
+{"check": "no tile was saved to the history", "ok": true, "detail": "24 items, 12 seeded + 12 landed", "case": "not-saved", "at": "21:13:30"}
+{"case_done": "not-saved", "at": "21:13:30"}
+{"check": "link: Settings finds the running clipsync, linked", "ok": true, "detail": "linked=true found=running view=520 buttons=clipsync-unlink=404,591", "case": "link", "at": "21:13:30"}
+{"check": "link: Unlink is one click", "ok": true, "detail": "", "case": "link", "at": "21:13:36"}
+{"check": "link: unlinked (Win11Clip's own setting)", "ok": true, "detail": "", "case": "link", "at": "21:13:36"}
+{"check": "link: the feed is closed when unlinked", "ok": true, "detail": "linked=false found=running view=520 buttons=clipsync-connect=400,271", "case": "link", "at": "21:13:36"}
+{"check": "link: no tile while unlinked", "ok": true, "detail": "tiles [] subscribers 0", "case": "link", "at": "21:13:38"}
+{"check": "link: a paste while unlinked does not ask clipsync anything", "ok": true, "detail": "['status', 'status', 'status', 'status', 'status']", "case": "link", "at": "21:13:40"}
+{"check": "link: Connect is one click", "ok": true, "detail": "", "case": "link", "at": "21:13:40"}
+{"check": "link: relinked, and the feed is back within a few seconds", "ok": true, "detail": "", "case": "link", "at": "21:13:41"}
+{"check": "link: the tile of the clip still on its way shows again", "ok": true, "detail": "[('tile', '1', 'arriving', 'sending', 131, 247)]", "case": "link", "at": "21:13:41"}
+{"check": "link: it lands", "ok": true, "detail": "[651, 650]", "case": "link", "at": "21:13:41"}
+{"check": "link: Win11Clip and clipsync both still run", "ok": true, "detail": "", "case": "link", "at": "21:13:41"}
+{"case_done": "link", "at": "21:13:41"}
