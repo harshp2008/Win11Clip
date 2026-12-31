@@ -5,7 +5,7 @@ Status: **plan only, nothing built.** Written 2026-12-31 against `cleanup/2026-1
 
 ## The problem
 
-Settings is one long page called "Personalization", about five screens in a 480×520 window that
+Settings is one long scrolling page called "Personalization", in a 480×520 window that
 cannot be resized. Some things on it do not do what they say, and some can lose data. Real
 examples, seen on the built app in a test desktop:
 
