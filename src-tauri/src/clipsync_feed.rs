@@ -884,7 +884,11 @@ pub fn follow(
     let mut failures = 0u32;
     let enabled = || enabled() && !stop();
     while !stop() {
-        if !enabled() {
+        let was_enabled = enabled();
+        // A link or unlink ends any wait at once (within a second), not after the back-off.
+        let woken = || stop() || enabled() != was_enabled;
+        if !was_enabled {
+            failures = 0;
             // Unlinked or switched off: nothing of clipsync shows, not even failed tiles.
             let cleared = {
                 let mut f = feed.lock();
@@ -904,11 +908,13 @@ pub fn follow(
             if let Some(view) = gone {
                 update(view);
             }
-            failures = failures.saturating_add(1);
+            if was_enabled {
+                failures = failures.saturating_add(1);
+            }
             idle(
                 feed,
                 &update,
-                &stop,
+                &woken,
                 backoff(failures).max(Duration::from_secs(1)),
             );
             continue;
@@ -931,7 +937,7 @@ pub fn follow(
         } else {
             failures.saturating_add(1)
         };
-        idle(feed, &update, &stop, backoff(failures));
+        idle(feed, &update, &woken, backoff(failures));
     }
 }
 

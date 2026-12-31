@@ -28,6 +28,7 @@ pub mod clipboard_formats;
 pub mod clipboard_image;
 pub mod clipboard_manager;
 pub mod clipsync_feed;
+pub mod clipsync_link;
 pub mod clipsync_notify;
 pub mod emoji_manager;
 pub mod focus_manager;
