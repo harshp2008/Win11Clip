@@ -218,8 +218,10 @@ spawn-at -V   # must print spawn-at 0.2.4 or newer
 - **Rich text pastes as plain text:** the formatting of a copied rich-text item is lost on paste.
 - **Large images:** an image over about 16 MB never reaches the clipboard, and no error is shown.
 - **Emoji picker:** clicking several emojis quickly can close the popup.
+- **History size box:** it saves while you type and deletes items at once. Select the whole number and paste the new one, or edit `max_history_size` in the settings file while the app is closed.
+- **Settings that do less than they say:** the transparency sliders only range from 85 % to 100 % opaque, "Always on Top" off has no effect on GNOME Wayland, and a slider moved with the keyboard is not saved.
 
-The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS.md).
+The open bugs and the planned features (settings page, themes, GIFs) are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS.md).
 
 ---
 
