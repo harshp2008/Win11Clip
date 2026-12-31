@@ -9,7 +9,7 @@ easy to link. **Plans only: no product code changed.**
 | | |
 |---|---|
 | Date | 2026-12-31 |
-| Time (IST) | 11:04 to 11:29 |
+| Time (IST) | 11:04 to 11:26 |
 | Model | Claude Sonnet 5.6 (`claude-sonnet-5-6`), Claude Code 2.1.358 |
 | Laptop | main laptop, hostname `harsh` |
 | CPU | Intel Core Ultra 7 155H, 16 cores / 22 threads |
@@ -18,7 +18,7 @@ easy to link. **Plans only: no product code changed.**
 | Portal | xdg-desktop-portal 1.18.4, xdg-desktop-portal-gnome 46.2 |
 | Tools | git 2.43.0, node 24.24.0, npm 11.21.3, rustc 1.98.1, Chrome 159.0.8154.112, gortex 0.64.12 |
 | Repo | `harshp2008/Win11Clip`, worktree `../Win11Clip-wq-plans` (removed after the push) |
-| Branch | `docs/feature-plans-2026-12`, from `cleanup/2026-12` at `d6f8fbb` (draft PR #20); base of this PR: `cleanup/2026-12` |
+| Branch | `docs/feature-plans-2026-12`, from `cleanup/2026-12` at `d6f8fbb` (draft PR #20); base of [draft PR #28](https://github.com/harshp2008/Win11Clip/pull/28): `cleanup/2026-12` |
 | Binary used | the installed `/usr/bin/win11clip-bin` (sha256 `669972a1bb2a…`, the send-ctrl build), a copy of it run inside the test sandbox |
 | Load | about 5.2 with 14 `claude` processes at 11:11; 3.0 at 11:24; 44 GiB free on `/` |
 
@@ -161,7 +161,7 @@ Nothing blocks. Before building:
 ## Done / To do / Bugs
 
 Done: reading, research, the three experiments, the settings inventory, three plans, backlog,
-docs index, README, this record.
+docs index, README, this record, draft PR #28.
 
 To do (later runs): settings data-safety fixes first (B65, B67 to B71), then theming step 1,
 then the GIF backend. Try the desktop rows of the theming table on KDE, COSMIC and Cinnamon;
