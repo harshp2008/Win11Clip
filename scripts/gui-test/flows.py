@@ -127,6 +127,8 @@ class Flow:
             env["CLIPSYNC_CONTROL_SOCKET"] = self.s.stale_clipsync_socket()
         if state == "unlinked":
             settings["clipsync_linked"] = False
+        self.linked_running = "CLIPSYNC_CONTROL_SOCKET" in env and state != "unlinked" and (
+            clipsync or state == "linked") and settings.get("clipsync_linked", True) is not False
         self.s.start_app("--background", history=HISTORY if history is None else history,
                          settings=settings, **env)
         time.sleep(3.5)
@@ -213,7 +215,18 @@ class Flow:
         return False
 
     def ignore_next_calls(self):
-        return [l for l in (OUT / "clipsync.log").read_text().splitlines() if l.endswith("ignore-next")]
+        """Every `ignore-next` clipsync was asked for: by the `clipsync` command, or over the
+        fake clipsync's control socket."""
+        cli = [l for l in (OUT / "clipsync.log").read_text().splitlines() if l.endswith("ignore-next")]
+        sock = [f"socket {line}" for _, line in getattr(self.s, "clipsync_requests", [])
+                if line == "ignore-next"]
+        return cli + sock
+
+    def tells(self, n):
+        """How many `ignore-next` to expect for n notices: n only while a running clipsync is
+        linked. Without one (absent, stopped, not linked) Win11Clip asks nothing: the command
+        talks to the daemon through the same socket, so it is not run (Win11Clip B74)."""
+        return n if self.linked_running else 0
 
     def no_new_toasts(self):
         new = self.s.toasts()[self.toasts0:]
@@ -230,7 +243,7 @@ def text_click(f: Flow):
     f.check("text arrives", f.t.wait_text(lambda x: x == "W11C-TEST-beta"), f.t.text())
     f.check("popup hides after a history paste", f.wait_hidden())
     f.check("target focused", f.s.focused() == f.t.title, f.s.focused())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
     f.no_new_toasts()
 
 
@@ -301,7 +314,7 @@ def image_click(f: Flow):
     f.click_popup(*HISTORY_ROWS[2])
     f.check("image arrives", f.t.wait_text(lambda x: x == "image 8x6"), f.t.text())
     f.check("popup hides", f.wait_hidden())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def terminal_shift(f: Flow):
@@ -521,7 +534,7 @@ def emoji_single(f: Flow):
     f.open("emoji")
     f.emoji(0)
     f.check("one emoji arrives", f.t.wait_text(lambda x: x == FIRST_ROW_EMOJI[0]), f.t.text())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def emoji_multi(f: Flow):
@@ -551,7 +564,7 @@ def three_emojis(f: Flow):
         if not f.visible():
             break
     f.check("popup has keyboard focus again", f.s.popup_focused(), f.s.focused())
-    f.check("clipsync ignore-next once per emoji", len(f.ignore_next_calls()) == 3, f.ignore_next_calls())
+    f.check("clipsync told once per emoji (if linked and running)", len(f.ignore_next_calls()) == f.tells(3), f.ignore_next_calls())
     f.no_new_toasts()
     f.s.shot("emoji_multi")
     # Clicking the target ends the session like any focus loss.
@@ -833,7 +846,7 @@ def emoji_same_twice(f: Flow):
     f.emoji(1)
     f.check("the same emoji twice arrives twice", f.t.wait_text(lambda x: x == FIRST_ROW_EMOJI[1] * 2), f.t.text())
     # The clipboard already holds it the second time: clipsync would see no change.
-    f.check("ignore-next only for the first", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("ignore-next only for the first (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def emoji_keyboard(f: Flow):
@@ -1165,7 +1178,7 @@ def big_image_click(f: Flow):
     want = "image %dx%d" % BIG
     f.check("the picture arrives", f.t.wait_text(lambda x: x == want, 15), f.t.text())
     f.check("popup hides", f.wait_hidden())
-    f.check("clipsync ignore-next called once", len(f.ignore_next_calls()) == 1, f.ignore_next_calls())
+    f.check("clipsync told once (if linked and running)", len(f.ignore_next_calls()) == f.tells(1), f.ignore_next_calls())
 
 
 def big_image_copy(f: Flow):
