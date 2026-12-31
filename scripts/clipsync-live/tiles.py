@@ -191,6 +191,23 @@ def shot(ctx, name):
     popup_shot(ctx["display"], ctx["window"], name)
 
 
+def scrolled_shot(ctx, name, clicks=3):
+    """A shot with the list scrolled down a little (the popup shows about one image row under
+    Pinned), then back to the top."""
+    display, xy = ctx["display"], window_xy(ctx["display"], ctx["window"])
+    if not xy:
+        return
+    xdotool(display, "mousemove", str(xy[0] + 150), str(xy[1] + 250))
+    for _ in range(clicks):
+        xdotool(display, "click", "5")
+        time.sleep(0.1)
+    time.sleep(0.8)
+    shot(ctx, name)
+    for _ in range(clicks + 5):
+        xdotool(display, "click", "4")
+    time.sleep(0.8)
+
+
 def case_one(ctx):
     base = ctx["base"]
     ctx["feed"].send(entry(base, TABLET, "sending"))
@@ -248,6 +265,7 @@ def case_three(ctx):
         ctx["feed"].send(entry(b + n, TABLET, "sending", wire=2_000_000))
     check("three: three tiles", wait(lambda: len(tiles_shown()) == 3, 3), tiles_shown())
     shot(ctx, "three-arriving")
+    scrolled_shot(ctx, "three-arriving-scrolled")
     land(ctx, b + 1, TABLET, test_png(642, 360))
     landed_row(642)
     second = next((i for w, i in images() if w == 642), {}).get("id")
@@ -329,6 +347,7 @@ def case_two_senders(ctx):
     ctx["feed"].send(entry(f + 10, TABLET, "sending"))
     check("two senders: three tiles", wait(lambda: len(tiles_shown()) == 3, 3), tiles_shown())
     shot(ctx, "two-senders")
+    scrolled_shot(ctx, "two-senders-scrolled")
     land(ctx, f + 5, PHONE_ID, test_png(646, 360))
     landed_row(646)
     time.sleep(0.8)
@@ -472,47 +491,6 @@ def tiles():
     feed.close()
 
 
-def link_buttons():
-    """The clipsync buttons Settings drew last: {name: (x, y)} and the view height."""
-    lines = [l for l in log_text("app").splitlines() if "clipsync link: " in l and "view=" in l]
-    if not lines:
-        return {}, 0, ""
-    text = lines[-1].split("clipsync link: ", 1)[1].split(" (mono=")[0]
-    view = int(text.split("view=", 1)[1].split()[0])
-    found = {}
-    for part in text.split("buttons=", 1)[1].split():
-        name, _, at = part.partition("=")
-        x, _, y = at.partition(",")
-        found[name] = (int(x), int(y))
-    return found, view, text
-
-
-def settings_window(display):
-    r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Settings"],
-                       env=base_env(DISPLAY=display), capture_output=True, text=True)
-    ids = r.stdout.split()
-    return ids[-1] if ids else None
-
-
-def click_link_button(display, name):
-    """Scrolls Settings until the button is on screen, then clicks it."""
-    window = wait(lambda: settings_window(display), 15)
-    if not window:
-        return False
-    xy = window_xy(display, window)
-    for _ in range(12):
-        found, view, _text = link_buttons()
-        if name in found and 0 < found[name][1] < view - 10:
-            x, y = found[name]
-            xdotool(display, "mousemove", str(xy[0] + x), str(xy[1] + y), "click", "1")
-            return True
-        xdotool(display, "mousemove", str(xy[0] + 200), str(xy[1] + 200))
-        for _ in range(5):
-            xdotool(display, "click", "5")
-        time.sleep(5.5)  # Settings looks again every 5 s while shown
-    return False
-
-
 def link_flow(ctx):
     feed, display, bus, sock = ctx["feed"], ctx["display"], ctx["bus"], ctx["sock"]
     ms = ctx["base"] + 90_000
@@ -521,7 +499,7 @@ def link_flow(ctx):
           wait(lambda: "linked=true found=running" in link_buttons()[2], 20), link_buttons()[2])
     window = wait(lambda: settings_window(display), 10)
     if window:
-        screenshot(display, f"tiles-settings-linked-{THEME}")
+        settings_shot(display, f"tiles-settings-linked-{THEME}")
     asks = feed.requests.count("ignore-next")
     check("link: Unlink is one click", click_link_button(display, "clipsync-unlink"))
     check("link: unlinked (Win11Clip's own setting)",
@@ -529,7 +507,7 @@ def link_flow(ctx):
           and json.loads((CONFIG / "user_settings.json").read_text()).get("clipsync_linked") is False)
     check("link: the feed is closed when unlinked",
           wait(lambda: "linked=false found=running" in link_buttons()[2], 8), link_buttons()[2])
-    screenshot(display, f"tiles-settings-unlinked-{THEME}")
+    settings_shot(display, f"tiles-settings-unlinked-{THEME}")
     feed.send(entry(ms, TABLET, "sending"))
     window = show_popup(display, bus, sock)
     time.sleep(2)

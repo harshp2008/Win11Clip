@@ -246,6 +246,8 @@ def start_app(name, display, bus, control_socket, *args):
         DISPLAY=display, GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
         DBUS_SESSION_BUS_ADDRESS=bus, CLIPSYNC_CONTROL_SOCKET=control_socket,
         WEBKIT_DISABLE_COMPOSITING_MODE="1", LIBGL_ALWAYS_SOFTWARE="1", RUST_BACKTRACE="1",
+        # "Set up clipsync" opens the guide with this, never a real browser: it notes the call.
+        W11C_OPEN_COMMAND=str(SANDBOX / "bin/fake-open"),
         **({"W11C_SHOW_DEBUG": "1"} if MODE in ("optional", "tiles") else {})))
 
 
@@ -802,6 +804,102 @@ def clipsync_lines(name):
     return [l for l in log_text(name).splitlines() if "[clipsync]" in l]
 
 
+def link_buttons(log="app"):
+    """The clipsync buttons Settings drew last: {name: (x, y)} and the view height."""
+    lines = [l for l in log_text(log).splitlines() if "clipsync link: " in l and "view=" in l]
+    if not lines:
+        return {}, 0, ""
+    text = lines[-1].split("clipsync link: ", 1)[1].split(" (mono=")[0]
+    view = int(text.split("view=", 1)[1].split()[0])
+    found = {}
+    for part in text.split("buttons=", 1)[1].split():
+        name, _, at = part.partition("=")
+        x, _, y = at.partition(",")
+        found[name] = (int(x), int(y))
+    return found, view, text
+
+
+def settings_shot(display, name):
+    """A screenshot of the Settings window alone."""
+    path = screenshot(display, name)
+    window = settings_window(display)
+    xy = window_xy(display, window) if window else None
+    geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window or "0"],
+                              env=base_env(DISPLAY=display), capture_output=True, text=True).stdout
+    values = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
+    try:
+        from PIL import Image  # noqa: PLC0415
+
+        w, h = int(values["WIDTH"]), int(values["HEIGHT"])
+        Image.open(path).crop((xy[0], xy[1], xy[0] + w, xy[1] + h)).save(path)
+    except (KeyError, ValueError, OSError, ImportError, TypeError):
+        pass
+    return path
+
+
+def settings_window(display):
+    r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Settings"],
+                       env=base_env(DISPLAY=display), capture_output=True, text=True)
+    ids = r.stdout.split()
+    return ids[-1] if ids else None
+
+
+def click_link_button(display, name, log="app"):
+    """Scrolls Settings until the button is on screen, then clicks it."""
+    window = wait(lambda: settings_window(display), 15)
+    if not window:
+        return False
+    xy = window_xy(display, window)
+    for _ in range(12):
+        found, view, _text = link_buttons(log)
+        if name in found and 0 < found[name][1] < view - 10:
+            x, y = found[name]
+            xdotool(display, "mousemove", str(xy[0] + x), str(xy[1] + y), "click", "1")
+            return True
+        xdotool(display, "mousemove", str(xy[0] + 200), str(xy[1] + 200))
+        for _ in range(5):
+            xdotool(display, "click", "5")
+        time.sleep(5.5)  # Settings looks again every 5 s while shown
+    return False
+
+
+def fake_opener():
+    path = SANDBOX / "bin/fake-open"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'#!/bin/sh\necho "$*" >> {SANDBOX / "fake-open.log"}\n')
+    path.chmod(0o755)
+
+
+def settings_case(label, name, display, bus, sock, linked):
+    """Settings' clipsync group without a running clipsync: what it found, the one step it
+    offers, and (not installed, not linked) that "Set up clipsync" asks before it opens
+    anything; Cancel is clicked, so nothing is opened or installed."""
+    fake_opener()
+    start_app(f"settings-{label}", display, bus, sock, "--settings")
+    found = "absent" if label == "absent" else "stopped"
+    state = f"linked={'true' if linked else 'false'} found={found}"
+    check(f"{label}: Settings says clipsync is {found}",
+          wait(lambda: state in link_buttons(name)[2], 20), link_buttons(name)[2])
+    wait(lambda: settings_window(display), 10)
+    time.sleep(0.5)
+    settings_shot(display, f"optional-settings-{label}-{'linked' if linked else 'unlinked'}")
+    buttons = link_buttons(name)[0]
+    want = "clipsync-unlink" if linked else {"absent": "clipsync-setup"}.get(label, "clipsync-check")
+    check(f"{label}: Settings offers {want.split('-', 1)[1]}", want in buttons, sorted(buttons))
+    if want == "clipsync-setup":
+        check(f"{label}: Set up clipsync is one click", click_link_button(display, want, name))
+        check(f"{label}: it asks before it opens the guide",
+              wait(lambda: "clipsync-open-guide" in link_buttons(name)[0], 5), link_buttons(name)[2])
+        settings_shot(display, f"optional-settings-{label}-setup-asks")
+        check(f"{label}: Cancel closes the question",
+              click_link_button(display, "clipsync-cancel", name)
+              and wait(lambda: "clipsync-open-guide" not in link_buttons(name)[0], 5))
+        opened = SANDBOX / "fake-open.log"
+        check(f"{label}: nothing was opened (no browser, no installer)",
+              not opened.exists() or not opened.read_text().strip())
+    stop(f"settings-{label}")
+
+
 def optional_case(label, display, bus, sock, settings, linked):
     """Win11Clip for about 45 s without a running clipsync: a copy, the popup, Ctrl held over a
     row, a paste. Returns the app's log name."""
@@ -869,6 +967,7 @@ def optional_case(label, display, bus, sock, settings, linked):
     check(f"{label}: the clipsync command was not run", after_calls == before_calls,
           f"{after_calls - before_calls} runs")
     check(f"{label}: no send cue while Ctrl is held", not cue, cue[:3])
+    settings_case(label, name, display, bus, sock, linked)
     check(f"{label}: Win11Clip is still running",
           next(p for n, p in procs if n == name).poll() is None)
     print(f"   {label}: {results_case}", flush=True)
