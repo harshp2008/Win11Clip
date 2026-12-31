@@ -16,6 +16,7 @@ about 18:00 IST with the popup and Settings committed and the live test half wri
 | Disk | `/` 377 GB, 47 GB free at the start |
 | Repo | `harshp2008/Win11Clip`, worktree `../Win11Clip-wq-incoming-tiles` |
 | Branch | `feat/incoming-tiles`, made from `fix/small-bugs-ci` at `2b42c18` (PR #27, the top of the stack), with `feat/incoming-signal` (PR #23) merged in (`f327f13`) |
+| PR | draft [#29](https://github.com/harshp2008/Win11Clip/pull/29) on #27; head `6fe99a7` when the PR was opened (later commits: docs only) |
 | clipsync | clipsync-lab `clipsync-incoming-status` (PR #15), read only, for its fake feed, test client and live check |
 | Tools | rustc and cargo 1.98.1, node 24.24.0, npm 11.21.3, Python 3.12.3 |
 | Load at start | attempt 1: 1.73 (1 min), 13 `claude` processes; attempt 2: 1.62, 11 |

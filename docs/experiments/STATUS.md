@@ -99,7 +99,7 @@ other things.
       links to a running clipsync in one click, starts an installed one, or offers its setup
       guide after a confirm; Unlink is one click; not linked means no contact. The whole suite
       in every clipsync state: `scripts/test-suite.sh`, results on disk as they come, resumable.
-      Record: [2026-12-31-incoming-tiles.md](2026-12-31-incoming-tiles.md)
+      Draft PR #29. Record: [2026-12-31-incoming-tiles.md](2026-12-31-incoming-tiles.md)
 
 ## TO-DO
 
