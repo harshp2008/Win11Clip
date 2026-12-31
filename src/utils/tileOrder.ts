@@ -18,6 +18,21 @@ export function keyOlder(a: TileKey, b: TileKey): boolean {
   return a.opened_ms < b.opened_ms
 }
 
+/** Whether two keys name the same tile. */
+export function sameKey(a: TileKey | undefined, b: TileKey): boolean {
+  if (!a || a.opened_ms !== b.opened_ms) return false
+  if (!a.order || !b.order) return !a.order && !b.order
+  return a.order.every((v, i) => v === b.order?.[i])
+}
+
+/** The tiles whose image is not in the list yet (a landing tile is shown until it is). */
+export function tilesNotLanded<T extends { key: TileKey }>(
+  items: Pick<ClipboardItem, 'slot'>[],
+  tiles: T[]
+): T[] {
+  return tiles.filter((tile) => !items.some((item) => sameKey(item.slot, tile.key)))
+}
+
 /** Whether a history item (its time in ms and the tile it replaced, if any) is older than a
  *  tile. */
 export function itemOlder(timestampMs: number, slot: TileKey | undefined, tile: TileKey): boolean {

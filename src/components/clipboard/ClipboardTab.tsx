@@ -18,7 +18,7 @@ import { HistoryItem } from './HistoryItem'
 import { ClipsyncPendingTile } from './ClipsyncPendingTile'
 import { useHistoryKeyboardNavigation } from '../../hooks/useHistoryKeyboardNavigation'
 import { useSendMode } from '../../hooks/useSendMode'
-import { placeTiles } from '../../utils/tileOrder'
+import { placeTiles, tilesNotLanded } from '../../utils/tileOrder'
 
 /** Sent when the shortcut switches an open popup to this tab: focus the first item. */
 export const FOCUS_FIRST_ITEM_EVENT = 'w11c-focus-first-item'
@@ -284,12 +284,16 @@ export function ClipboardTab(props: {
 
   // Incoming-image tiles sit among the unpinned items, where each image will land
   // (tileOrder.ts); none while searching.
+  const waiting = useMemo(
+    () => tilesNotLanded(unpinnedItems, clipsync.pending),
+    [unpinnedItems, clipsync.pending]
+  )
   const placedTiles = useMemo(
-    () => (searchQuery ? new Map() : placeTiles(unpinnedItems, clipsync.pending)),
-    [searchQuery, unpinnedItems, clipsync.pending]
+    () => (searchQuery ? new Map() : placeTiles(unpinnedItems, waiting)),
+    [searchQuery, unpinnedItems, waiting]
   )
   const tilesAt = (offset: number) => (placedTiles.get(offset) ?? []).map(tile)
-  const tileCount = searchQuery ? 0 : clipsync.pending.length
+  const tileCount = searchQuery ? 0 : waiting.length
 
   // No jumps: while the list is scrolled away from the top, the first row on screen keeps its
   // place when tiles or items appear above it (at the top, new things show at the top as a new
@@ -339,20 +343,37 @@ export function ClipboardTab(props: {
     }
     recordAnchor()
   }, [placedTiles, unpinnedItems, scroller, recordAnchor])
-  useEffect(() => {
-    // For the GUI tests (only printed with W11C_SHOW_DEBUG=1): rows and tiles in order.
+  // For the GUI tests (only printed with W11C_SHOW_DEBUG=1): rows and tiles in order, with
+  // their height and top, after every change and once a scroll settles.
+  const logRows = useCallback(() => {
     const list = listRef.current
     if (!list) return
     const rows = [...list.querySelectorAll<HTMLElement>('[data-item-id],[data-tile-id]')].map(
       (r) => {
-        const h = Math.round(r.getBoundingClientRect().height)
+        const box = r.getBoundingClientRect()
+        const at = `${Math.round(box.height)}@${Math.round(box.top)}`
         return r.dataset.tileId
-          ? `tile:${r.dataset.tileState}:${r.dataset.tilePhase}:${h}`
-          : `item:${r.dataset.itemId?.slice(0, 8)}:${h}`
+          ? `tile:${r.dataset.tileId}:${r.dataset.tileState}:${r.dataset.tilePhase}:${at}`
+          : `item:${r.dataset.itemId}:${at}`
       }
     )
     invoke('debug_log', { message: `tiles: rows=${rows.join(',')}` }).catch(() => {})
-  }, [placedTiles, unpinnedItems])
+  }, [])
+  useEffect(logRows, [placedTiles, unpinnedItems, logRows])
+  useEffect(() => {
+    const sc = scroller()
+    if (!sc) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const settled = () => {
+      clearTimeout(timer)
+      timer = setTimeout(logRows, 300)
+    }
+    sc.addEventListener('scroll', settled, { passive: true })
+    return () => {
+      clearTimeout(timer)
+      sc.removeEventListener('scroll', settled)
+    }
+  }, [scroller, logRows, hasList])
 
   // Flat item array for keyboard navigation
   const visibleItems = showSections && !pinnedExpanded ? unpinnedItems : filteredHistory
