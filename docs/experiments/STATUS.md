@@ -194,3 +194,4 @@ other things.
 | B75 | fixed in `e597f09`, not installed | A tile that moved from sending to forwarding kept saying "sending": a new phase did not count as a change |
 | B76 | fixed in `643735c`, not installed | When an image landed the rows below moved up one row and back: the tile went before the image was in the history |
 | B78 | fixed in `ff9b75e`, not installed | A new clipboard item sent a scrolled history back to the top: every `clipboard-changed` refetch showed the loading spinner, so the list was made again |
+| B79 | open, intermittent | GUI scenario `big_image_copy`: a picture over 16 MB copied with `xclip` did not reach the history within 30 s in 2 of 9 runs (incoming-tiles record) |
