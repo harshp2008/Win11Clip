@@ -1,0 +1,2 @@
+{"step": "gui-stopped", "ok": false, "exit": 1, "counts": "46/47 scenarios passed (211/212 checks)", "seconds": 429, "at": "21:24:38"}
+{"step": "gui-stopped-clean", "ok": true, "exit": 0, "counts": "47/47 scenarios passed (212/212 checks)", "seconds": 414, "at": "21:31:32"}

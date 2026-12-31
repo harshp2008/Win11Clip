@@ -7,7 +7,7 @@ about 18:00 IST with the popup and Settings committed and the live test half wri
 | | |
 |---|---|
 | Date | 2026-12-31 |
-| Time (IST) | attempt 1: 17:10 to about 18:00; attempt 2: 19:54 to (running) |
+| Time (IST) | attempt 1: 17:10 to about 18:00; attempt 2: 19:54 to 21:45 |
 | Model | Claude Opus 5.5 (`claude-opus-5-5`) |
 | Laptop | main laptop, hostname `harsh`, HP Laptop 15-fd1xxx |
 | CPU | Intel Core Ultra 7 155H, 16 cores / 22 threads (`lscpu`) |
@@ -59,9 +59,13 @@ whichever is on top". Since that was written, `fix/small-bugs-ci` (PR #27) was s
 
 ## To do
 
-- [ ] The full suite in every clipsync state: exact counts (running, see "Tests")
-- [ ] Screenshots light and dark into `docs/img/incoming-tiles/`
-- [ ] Push, draft PR on PR #27, report, tracker, cleanup
+- [x] The full suite in every clipsync state, with reruns (see "Tests")
+- [x] Screenshots light and dark into `docs/img/incoming-tiles/` (`f24a011`)
+
+## To do
+
+- [ ] Push, draft PR on PR #27, report, tracker, cleanup (in progress at 21:33)
+- [ ] Next run: B79 (keep the sandbox of a failing `big_image_copy`), B80, and Harsh trying the build
 
 ## clipsync absent and stopped (part 6, before any change)
 
@@ -89,6 +93,7 @@ clipsync (Send flow B gated it already). So the hard dependency was only the pas
 | B76 | fixed `643735c` | When an image landed, the rows below moved up by one row and back: the feed told the popup the tile was gone before the image was in the history (the live run's scroll keeper logged -137 px) |
 | B78 | fixed `ff9b75e` | A new clipboard item sent a scrolled history back to the top and drew every row again: each `clipboard-changed` refetched with the loading state on, which swaps the list for a spinner. Older than this branch; found by the `--tiles` scrolled case (failed in 1 of 2 runs before the fix, passed in 6 of 6 after) |
 | B79 | open, intermittent | GUI scenario `big_image_copy` (a picture over 16 MB copied with `xclip`): 2 of 9 runs timed out waiting for the picture in the history, both with clipsync absent, both early in the evening; 7 runs after passed (one with the sandbox kept). The app log of the failures was not kept. clipsync is not on that path, so the state is probably chance; compare the small-bugs record's intermittent scenarios |
+| B80 | open, small | `win11clip-bin --version` opens an X11 clipboard handle (the B31 keeper in `main.rs`) before it prints the version; from a shell without a display it waits for the X11 timeout and prints "Cannot hold the clipboard open" first. `install-test-build.sh` runs `--version`. Fix: handle `--version`/`--help` before the keeper |
 | (test, no number) | fixed `2c68429` | The GUI scenarios' "clipsync ignore-next called once" counted runs of the fake `clipsync` command, which B74 stopped running without a socket: 3 scenarios failed in every state but linked. Attempt 1 had not run the GUI suite after `e5e998c` |
 | (no number, new code) | fixed `db37b3b` before commit | A sender missing from clipsync's roster showed its id on the tile instead of the name in the entry (`from.name`); found by the two-senders unit test |
 
@@ -115,6 +120,82 @@ clipsync (Send flow B gated it already). So the hard dependency was only the pas
 | C16 | The suite's per-step and per-case results are committed (`docs/experiments/results/2026-12-31-incoming-tiles/`), its logs are not (`.gitignore`) | delete the folder |
 | C17 | Settings looks for clipsync every 5 s only while it is shown (it is hidden, not closed) | `7c56bed` |
 | C18 | The PR goes on PR #27 (`fix/small-bugs-ci`), the top of the stack; it also carries PR #23 | retarget the PR |
+
+## Tests
+
+Build under test: `ca1767226f84070cd1336e9623f1721fb4dc4ba5da9c317c2e821617af42c623`
+(`src-tauri/target/release/win11clip-bin`, from `15065f4`; no app source changed after it).
+clipsync for the real-daemon steps: clipsync-lab PR #15 at `093fc24`.
+
+**Full suite**, `scripts/test-suite.sh --lab …`, 20:32 to 21:15 IST. Load at the start 1.86
+(1 min), 11 `claude` processes; up to 3.3 (15 min) during the GUI steps, with other runs'
+builds and tests going. Results:
+[results/2026-12-31-incoming-tiles/summary.md](results/2026-12-31-incoming-tiles/summary.md).
+
+| Step | clipsync | Result |
+|---|---|---|
+| lint | | clean |
+| unit (`node --test`) | | 54 passed, 0 failed, 0 skipped |
+| cargo (sandboxed) | | 292 passed, 0 failed, 1 ignored |
+| GUI scenarios | absent | 47/47 scenarios, 212/212 checks |
+| GUI scenarios | stopped (socket file left) | 44/47, 200/203: `text_click`, `big_image_click` (popup not focused within 8 s), `big_image_copy` (B79) |
+| GUI scenarios | stopped cleanly (command installed) | 46/47, 207/208: `ctrl_hold_clipsync_stopped` (popup not focused within 8 s) |
+| GUI scenarios | linked (fake clipsync running) | 47/47, 212/212 |
+| GUI scenarios | unlinked (running, not linked) | 47/47, 212/212 |
+| live `--optional` | linked; absent, stopped, stopped cleanly | 33/33 checks |
+| live `--optional` | not linked; the same three | 37/37 checks |
+| live `--tiles` | scripted feed, dark | 45/45 checks |
+| live `--tiles` | scripted feed, light | 45/45 checks |
+| live (default) | real daemons: relay, laptop, phone | 30/30 checks |
+| live `--slow` | real daemons, 5.9 MB image | 11/11 checks |
+
+The four "popup not focused" failures: right after the suite, the same scenarios with clipsync
+stopped passed 8 of 8 (`text_click` ×3, `big_image_click` ×2, `ctrl_hold_clipsync_stopped` ×3,
+21:15, load 1.6); their logs show nothing clipsync does while the popup shows (one "not
+running" line per app start, B73). Taken as the GUI harness's known focus intermittents under
+load (STATUS, "Intermittent GUI scenarios").
+Both steps again in full, 21:17 to 21:31 IST, while other runs were busy (load 20 at the start,
+4 to 7 after; [results/…/rerun/](results/2026-12-31-incoming-tiles/rerun/summary.md)):
+stopped cleanly 47/47 scenarios (212/212 checks); stopped 46/47 (211/212), this time
+`rich_paste_plain` ("plain text arrives"), which does not involve clipsync and passed 3 of 3
+alone right after. No scenario failed twice in a row, and none fails in a way tied to clipsync's
+state.
+
+**Link, unlink, relink** (part 8) is the `link` case of `--tiles`, in both themes: 11 checks
+each, all passed. **Before the fixes** (attempt 1's first live run, 17:57): `--tiles` 36/41.
+
+Earlier runs this attempt (same or earlier builds): `--tiles` 45/45 four times (dark, light),
+44/45 once (B78, light, before its fix); live 30/30; `--slow` 11/11; `--optional` 37/37 and
+33/33; GUI spot runs: the seven ignore-next scenarios 6/7 absent (B79) and 7/7 linked;
+`big_image_copy` 1/1, 2/2, 4/4 and 6/6 absent.
+
+**Incident, no effect:** at 21:25 I ran the build's `--version` in my own shell (no display) to
+check it; it waited on the X11 clipboard timeout (B80) and exited. It does not read or write the
+history: `~/.local/share/win11clip/history.json` was last written at 20:02 by the installed app,
+no `images/` folder or `history.json.before-images` appeared, and the installed app (pid 11466)
+kept running.
+
+## Trying it (Duet: the gateway's terminal and its run-as-root tool)
+
+The build is kept, with the install script, in
+`~/.local/share/win11clip-test-builds/incoming-tiles-ca176722/` (12 MB; the worktree is removed).
+sha256 `ca1767226f84070cd1336e9623f1721fb4dc4ba5da9c317c2e821617af42c623`.
+
+1. As harsh (gateway terminal):
+   `~/.local/share/win11clip-test-builds/incoming-tiles-ca176722/scripts/install-test-build.sh --binary ~/.local/share/win11clip-test-builds/incoming-tiles-ca176722/win11clip-bin`
+   (checks, backs up the installed binary, settings and history, prints steps 2 and 3)
+2. As root (the gateway's sudo tool), the `--root-step <backup folder>` line step 1 printed
+   (it checks the sha256 above, then copies)
+3. As harsh, the `--restart <backup folder>` line step 1 printed
+
+Undo: `~/.local/share/win11clip-backups/latest/revert.sh`. The first start moves pictures out of
+`history.json` (big-images, `fix/big-images`); the old file stays as
+`history.json.before-images` for 30 days.
+
+What to try: with clipsync-lab PR #15 running on the laptop and the phone, copy two or three
+images on the phone quickly and open Win+V: tiles in the order you copied, each image landing in
+place. Scroll down a little and copy another: nothing under the pointer moves. Settings →
+clipsync: Unlink (no tiles, no send cue), then Connect.
 
 ## Standing rules that did not apply
 
