@@ -565,16 +565,20 @@ fn the_socket_is_used_when_there_and_a_configured_command_always_wins() {
         choose_teller(configured.to_str().unwrap(), Some(&socket), None, None),
         Some(Teller::Command(configured.clone()))
     );
-    // No socket (or a plain file in its place): the command on PATH.
+    // No socket (or a plain file in its place): nobody, even with the command on PATH (it
+    // would reach clipsync through the same socket; installed but stopped, it only cost every
+    // paste a Python start).
     let not_a_socket = fake.dir.join("calls-file");
     fs::write(&not_a_socket, "").unwrap();
     assert_eq!(
         choose_teller("", Some(&not_a_socket), Some(&path_var), None),
-        Some(Teller::Command(fake.command()))
+        None
     );
+    assert_eq!(choose_teller("", None, Some(&path_var), None), None);
+    // A configured command is still used without a socket.
     assert_eq!(
-        choose_teller("", None, Some(&path_var), None),
-        Some(Teller::Command(fake.command()))
+        choose_teller(configured.to_str().unwrap(), None, None, None),
+        Some(Teller::Command(configured.clone()))
     );
     assert_eq!(choose_teller("", None, None, None), None);
     // Let the fake server finish.

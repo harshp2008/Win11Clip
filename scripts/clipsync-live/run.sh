@@ -14,6 +14,9 @@
 #            clipsync with the incoming feed and python-xlib installed (copied into the sandbox
 #            for the daemons' image helper). W11C_SIDE (1400) sets the image, W11C_TILE_WITHIN (1.0)
 #            the limit in seconds.
+# --optional  no clipsync: absent (no socket, no command), then installed but stopped (a
+#            socket file nobody listens on, a failing `clipsync` command on PATH). Counts
+#            clipsync log lines and command runs; W11C_SETTINGS (JSON) adds settings
 # --keep     keep the sandbox folder (screenshots and logs are copied to out/ either way)
 # --slow-cli MS  the `clipsync` command waits MS ms before it starts, as Python does on a busy
 #            laptop (reproduces Win11Clip B44 with a build that runs the command)
@@ -37,13 +40,14 @@ while [ $# -gt 0 ]; do
     --lab) lab="$2"; shift 2 ;;
     --fake-feed) mode="fake"; shift ;;
     --slow) mode="slow"; shift ;;
+    --optional) mode="optional"; shift ;;
     --keep) keep=1; shift ;;
     --slow-cli) slow_cli="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 [ -x "$binary" ] || { echo "--binary must name a built win11clip-bin" >&2; exit 2; }
-[ "$mode" = fake ] || [ -f "$lab/clipsync/daemon.py" ] || { echo "no clipsync at $lab" >&2; exit 2; }
+[ "$mode" = fake ] || [ "$mode" = optional ] || [ -f "$lab/clipsync/daemon.py" ] || { echo "no clipsync at $lab" >&2; exit 2; }
 for tool in Xvfb xclip xdotool import bwrap dbus-daemon; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done

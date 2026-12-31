@@ -27,7 +27,7 @@ use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -169,7 +169,11 @@ fn is_socket(path: &Path) -> bool {
 }
 
 /// Which way to tell clipsync: a configured command always wins (the user chose it); else the
-/// daemon's socket when it exists; else the `clipsync` command found by [`find_command`].
+/// daemon's socket when it exists; else nobody.
+///
+/// Without a socket the `clipsync` command found on `PATH` is not run (it was, up to
+/// 2026-12-31): it reaches the daemon through the same socket, so with clipsync installed but
+/// stopped it only cost every paste a Python start (about 70 ms) and a log line.
 pub fn choose_teller(
     configured: &str,
     socket: Option<&Path>,
@@ -177,9 +181,9 @@ pub fn choose_teller(
     home: Option<&Path>,
 ) -> Option<Teller> {
     if configured.trim().is_empty() {
-        if let Some(socket) = socket.filter(|s| is_socket(s)) {
-            return Some(Teller::Socket(socket.to_path_buf()));
-        }
+        return socket
+            .filter(|s| is_socket(s))
+            .map(|s| Teller::Socket(s.to_path_buf()));
     }
     find_command(configured, path_var, home).map(Teller::Command)
 }
@@ -316,12 +320,22 @@ pub fn notify_with(
     tell(teller, left)
 }
 
+/// clipsync was not running at the last paste (logged once, not at every paste).
+static NOT_RUNNING_LOGGED: AtomicBool = AtomicBool::new(false);
+
 fn log_unconfirmed(notice: &Notice) {
-    if matches!(
-        notice,
-        Notice::Failed(_) | Notice::TimedOut | Notice::NotStarted
-    ) {
-        eprintln!("[clipsync] ignore-next not confirmed ({notice:?}); pasting anyway");
+    match notice {
+        // A socket file left behind by a stopped clipsync: say so once.
+        Notice::NotStarted => {
+            if !NOT_RUNNING_LOGGED.swap(true, Ordering::SeqCst) {
+                eprintln!("[clipsync] not running; pastes go on without telling it");
+            }
+        }
+        Notice::Failed(_) | Notice::TimedOut => {
+            NOT_RUNNING_LOGGED.store(false, Ordering::SeqCst);
+            eprintln!("[clipsync] ignore-next not confirmed ({notice:?}); pasting anyway");
+        }
+        _ => NOT_RUNNING_LOGGED.store(false, Ordering::SeqCst),
     }
 }
 
@@ -342,7 +356,8 @@ pub fn paste_with_notice<T>(
 /// The teller from the user's settings, or None when the setting is off.
 fn settings_teller() -> (bool, Option<Teller>) {
     let settings = crate::user_settings::UserSettingsManager::new().load();
-    let teller = if settings.tell_clipsync_about_pastes {
+    let enabled = settings.tells_clipsync_about_pastes();
+    let teller = if enabled {
         choose_teller(
             &settings.clipsync_command,
             crate::clipsync_feed::socket_path().as_deref(),
@@ -352,7 +367,7 @@ fn settings_teller() -> (bool, Option<Teller>) {
     } else {
         None
     };
-    (settings.tell_clipsync_about_pastes, teller)
+    (enabled, teller)
 }
 
 /// [`paste_with_notice`] with the user's settings, the socket when there is one, and the real

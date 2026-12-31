@@ -184,7 +184,8 @@ def start_app(name, display, bus, control_socket, *args):
     return spawn(name, argv, base_env(
         DISPLAY=display, GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
         DBUS_SESSION_BUS_ADDRESS=bus, CLIPSYNC_CONTROL_SOCKET=control_socket,
-        WEBKIT_DISABLE_COMPOSITING_MODE="1", LIBGL_ALWAYS_SOFTWARE="1", RUST_BACKTRACE="1"))
+        WEBKIT_DISABLE_COMPOSITING_MODE="1", LIBGL_ALWAYS_SOFTWARE="1", RUST_BACKTRACE="1",
+        **({"W11C_SHOW_DEBUG": "1"} if MODE in ("optional", "tiles") else {})))
 
 
 def seed_app(history_items=None):
@@ -732,9 +733,113 @@ def fake():
     server.close()
 
 
+
+# -- clipsync is optional: absent, and installed but stopped -------------------------------------
+
+
+def clipsync_lines(name):
+    return [l for l in log_text(name).splitlines() if "[clipsync]" in l]
+
+
+def optional_case(label, display, bus, sock, settings):
+    """Win11Clip for about 45 s without a running clipsync: a copy, the popup, Ctrl held over a
+    row, a paste. Returns the app's log name."""
+    name = f"app-{label}"
+    (CONFIG / "user_settings.json").write_text(json.dumps(settings))
+    calls = SANDBOX / "clipsync-calls"
+    before_calls = calls.read_text().count("\n") if calls.exists() else 0
+    start_app(name, display, bus, sock)
+    check(f"{label}: Win11Clip starts", wait(lambda: "Watcher" in log_text(name)
+                                             or "[Startup]" in log_text(name)
+                                             or len(log_text(name)) > 200, 30),
+          log_text(name)[-300:])
+    xclip_set(display, f"W11C-OPT {label} one".encode())
+    check(f"{label}: a copy reaches the history",
+          wait(lambda: find_text(f"W11C-OPT {label} one"), 10), [i.get("preview") for i in history()][:3])
+    xclip_set(display, f"W11C-OPT {label} two".encode())
+    wait(lambda: find_text(f"W11C-OPT {label} two"), 10)
+    window = show_popup(display, bus, sock)
+    check(f"{label}: the popup opens", window)
+    time.sleep(1.5)
+    if window:
+        xy = window_xy(display, window)
+        if xy:
+            # Hold Ctrl over the second row: no send cue without clipsync.
+            xdotool(display, "mousemove", str(xy[0] + 150), str(xy[1] + 160))
+            time.sleep(0.3)
+            xdotool(display, "keydown", "ctrl")
+            time.sleep(0.6)
+            screenshot(display, f"optional-{label}-ctrl")
+            xdotool(display, "keyup", "ctrl")
+        xdotool(display, "windowfocus", "--sync", window)
+        xdotool(display, "key", "Down")
+        time.sleep(0.2)
+        xdotool(display, "key", "Return")
+    def pastes():
+        return log_text(name).count("[SimulatePaste] Sending Paste")
+
+    check(f"{label}: a paste from the popup goes on", wait(lambda: pastes() >= 1, 10),
+          log_text(name)[-300:])
+    # Long enough for the feed's retries (1, 2, 5, 10 s ...) and a second paste.
+    time.sleep(3)
+    window = show_popup(display, bus, sock)
+    if window:
+        xdotool(display, "windowfocus", "--sync", window)
+        xdotool(display, "key", "Down")
+        time.sleep(0.2)
+        xdotool(display, "key", "Return")
+    check(f"{label}: a second paste goes on", wait(lambda: pastes() >= 2, 10), log_text(name)[-300:])
+    time.sleep(25)
+    lines = clipsync_lines(name)
+    cue = [l for l in log_text(name).splitlines() if "send cue: row=" in l and "row=-1" not in l]
+    after_calls = calls.read_text().count("\n") if calls.exists() else 0
+    results_case = {"pastes": pastes(), "clipsync log lines": len(lines), "clipsync command runs": after_calls - before_calls,
+                    "send cue shown": len(cue)}
+    check(f"{label}: no clipsync log lines", not lines, lines[:5])
+    check(f"{label}: the clipsync command was not run", after_calls == before_calls,
+          f"{after_calls - before_calls} runs")
+    check(f"{label}: no send cue while Ctrl is held", not cue, cue[:3])
+    check(f"{label}: Win11Clip is still running",
+          next(p for n, p in procs if n == name).poll() is None)
+    print(f"   {label}: {results_case}", flush=True)
+    stop(name)
+    stop("second-instance")
+    time.sleep(1)
+    return results_case
+
+
+def optional():
+    """clipsync absent (no socket, no command), then installed but stopped (a socket file left
+    behind with nobody listening, and a `clipsync` command on PATH that fails as the real one
+    does without its daemon and notes each run). Settings as given by W11C_SETTINGS (JSON)."""
+    seed_app([])
+    settings = {"theme_mode": "dark", "dark_background_opacity": 0.9,
+                "light_background_opacity": 0.9, **json.loads(os.environ.get("W11C_SETTINGS") or "{}")}
+    display = xvfb()
+    bus = private_bus()
+    summary = {}
+    missing = SANDBOX / "no-clipsync" / "control.sock"
+    summary["absent"] = optional_case("absent", display, bus, missing, settings)
+    # Installed but stopped.
+    calls = SANDBOX / "clipsync-calls"
+    fake_cli = SANDBOX / "bin/clipsync"
+    fake_cli.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n'
+                        'echo "clipsync is not running" >&2\nexit 2\n')
+    fake_cli.chmod(0o755)
+    stale = SANDBOX / "stale" / "control.sock"
+    stale.parent.mkdir(mode=0o700, exist_ok=True)
+    leftover = socket.socket(socket.AF_UNIX)
+    leftover.bind(str(stale))
+    leftover.close()  # the file stays; nobody listens
+    summary["stopped"] = optional_case("stopped", display, bus, stale, settings)
+    # Stopped cleanly: clipsync removed its socket; the command is still on PATH.
+    summary["stopped-clean"] = optional_case("stopped-clean", display, bus, missing, settings)
+    (OUT / "optional-summary.json").write_text(json.dumps(summary, indent=1))
+
+
 try:
     started = time.monotonic()
-    {"live": live, "slow": slow, "fake": fake}[MODE]()
+    {"live": live, "slow": slow, "fake": fake, "optional": optional}[MODE]()
 finally:
     for name, p in reversed(procs):
         if p.poll() is None:
