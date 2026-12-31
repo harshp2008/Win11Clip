@@ -33,19 +33,45 @@ whichever is on top". Since that was written, `fix/small-bugs-ci` (PR #27) was s
 ## Done
 
 - [x] Worktree and branch; PR #23 merged in (conflicts: both sides adding, kept both)
+- [x] Part 6, today's state (base `2b42c18`, build sha256 `de31387c…`): see "clipsync absent
+      and stopped" below. Two bugs found (B65, B66), fixed in `e5e998c`
+- [x] Backend of parts 1 to 3: a tile sits where its image will land and the image takes that
+      place, in the sender's order (`db37b3b`, `tile_order.rs`); tiles carry clipsync's phase
+      and the failure reason; never saved to history (test)
+- [x] Backend of part 7: `clipsync_link.rs`, setting `clipsync_linked`, four commands (`9c49e33`)
 
 ## To do
 
-- [ ] Part 6: today's state with clipsync absent and stopped
-- [ ] Parts 1 to 3: placeholder tiles (order, no jumps, swap in place, failed state, restart)
-- [ ] Part 7: Connect to clipsync (link, unlink, saved in Win11Clip's config)
+- [ ] Popup: tiles in place (inside Recent, not above Pinned), same height as an image row in
+      every state, phase and sender, failed state, no jumps while scrolled
+- [ ] Settings: the clipsync group with the link flow
 - [ ] Parts 4 and 8: tests (one, three out of order, big, failure, timeout, two senders;
       absent, stopped, linked; link, unlink, relink), screenshots light and dark
 - [ ] Docs, README, STATUS, PR
 
+## clipsync absent and stopped (part 6, before any change)
+
+`scripts/clipsync-live/run.sh --binary <base build> --optional`, 17:40 IST: the app in the
+sandbox for about 35 s per case with two copies, the popup, Ctrl held over a row, two pastes.
+
+| Case | Starts, copies, pastes | clipsync log lines | `clipsync` command runs | Send cue with Ctrl |
+|---|---|---|---|---|
+| absent (no socket, no command) | yes | 0 | 0 | none |
+| stopped, socket file left behind | yes | 2 (one per paste: `ignore-next not confirmed (NotStarted)`) | 0 | none |
+| stopped cleanly, `clipsync` on PATH | yes | 2 (`Failed(Some(2))`) | **2 (one before each paste)** | none |
+
+Package: the `.deb` and `.rpm` dependencies (`tauri.conf.json`) and `install.sh` do not name
+clipsync; nothing at start checks for it. The feed's retries (1, 2, 5, 10, then every 30 s) log
+nothing. The popup shows no send cue, no "Send to devices" and no footer hint without a running
+clipsync (Send flow B gated it already). So the hard dependency was only the paste notice.
+
 ## Bugs
 
-(none yet)
+| # | State | Bug |
+|---|---|---|
+| B65 | fixed `e5e998c` | With clipsync stopped and its socket file left behind, every paste logged `[clipsync] ignore-next not confirmed (NotStarted); pasting anyway`. Now once until clipsync answers again |
+| B66 | fixed `e5e998c` | With clipsync stopped cleanly (no socket) but installed, every paste first ran the `clipsync` command (a Python start, about 70 ms, then exit 2) and logged it. The command reaches the daemon through the same socket, so without a socket it cannot work: it is no longer run unless configured by hand |
+| (no number, new code) | fixed `db37b3b` before commit | A sender missing from clipsync's roster showed its id on the tile instead of the name in the entry (`from.name`); found by the two-senders unit test |
 
 ## Choices (each with its undo)
 
@@ -53,3 +79,10 @@ whichever is on top". Since that was written, `fix/small-bugs-ci` (PR #27) was s
 |---|---|---|
 | C1 | Base is `fix/small-bugs-ci`, the real top of the stack | rebase onto `fix/big-images` (`git rebase --onto origin/fix/big-images origin/fix/small-bugs-ci`) |
 | C2 | PR #23 (`feat/incoming-signal`) merged in, so the tiles build on its feed reader | `git revert -m 1 f327f13` |
+| C3 | "Older" between clips that came through tiles is the sender's `order` (copy time on the sender), between anything else this laptop's clock; an arrived item keeps its tile's key (`slot`, saved with the item) so tiles after a restart still sort against it | `tile_order.rs`; drop `slot` from `ClipboardItem` |
+| C4 | An item inserted below newer ones gets a time between its neighbours' (so unpin, which sorts by time, keeps the order); its own arrival time is not kept | the clamp in `insert_item` |
+| C5 | Without a socket, the `clipsync` command is not run unless one is configured in Settings (B66) | `choose_teller` |
+| C6 | New settings files start **not linked**; files from before the link count as linked when "Show clipsync activity" or "Tell clipsync not to sync pastes" is on (both were on by default), so Harsh's setup keeps working after the update | `is_clipsync_linked` |
+| C7 | Not linked means no contact with clipsync at all, `ignore-next` included (not only the feed and Send) | `tells_clipsync_about_pastes` |
+| C8 | Without clipsync the popup shows nothing of it (no "Connect clipsync" hint): Harsh asked for less space on rows ("less space it takes on usually is better"); the link lives in Settings | add a hint in the footer |
+| C9 | "Set up clipsync" opens clipsync's README after a confirm, it does not run `scripts/install.sh`: that script needs a checkout, `sudo apt` and a join code typed in a terminal | `open_setup_guide` |
