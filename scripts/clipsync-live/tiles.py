@@ -407,6 +407,7 @@ def case_scrolled(ctx):
     land(ctx, ms, TABLET, test_png(650, 360))
     landed_row(650)
     time.sleep(0.5)
+    # A new item used to swap the list for a spinner, so it came back at the top (B78).
     check("scrolled: still in place once the image landed",
           visible and item_top(visible[1]) == visible[5],
           f"{visible} now {item_top(visible[1]) if visible else None}")

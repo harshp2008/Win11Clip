@@ -38,10 +38,10 @@ results = []
 # line in out/<run>-results.jsonl the moment it is made, out/<run>-summary.md is rewritten after
 # it, and a finished case gets a {"case_done": ...} line. With W11C_RESUME=1 (run.sh --resume)
 # the file is kept and the cases already done are skipped (run_case); otherwise it starts empty.
-RUN = os.environ.get("W11C_RUN") or (
+RUN_NAME = os.environ.get("W11C_RUN") or (
     f"tiles-{os.environ.get('W11C_THEME', 'dark')}" if MODE == "tiles" else MODE)
-LIVE = OUT / f"{RUN}-results.jsonl"
-LIVE_SUMMARY = OUT / f"{RUN}-summary.md"
+LIVE = OUT / f"{RUN_NAME}-results.jsonl"
+LIVE_SUMMARY = OUT / f"{RUN_NAME}-summary.md"
 RESUME = os.environ.get("W11C_RESUME") == "1"
 case_now = None
 
@@ -62,7 +62,7 @@ def _record(line):
     checks = [x for x in lines if "check" in x]
     done = [x["case_done"] for x in lines if "case_done" in x]
     failed = [x for x in checks if not x["ok"]]
-    text = [f"# {RUN}: {sum(x['ok'] for x in checks)}/{len(checks)} checks passed",
+    text = [f"# {RUN_NAME}: {sum(x['ok'] for x in checks)}/{len(checks)} checks passed",
             "", f"Updated {time.strftime('%Y-%m-%d %H:%M:%S')}; cases done: "
             + (", ".join(done) or "none"), ""]
     if checks:
@@ -907,7 +907,7 @@ def optional():
     # Stopped cleanly: clipsync removed its socket; the command is still on PATH.
     summary["stopped-clean"] = run_case("stopped-clean", optional_case, "stopped-clean", display, bus,
                                         missing, settings, linked)
-    (OUT / f"{RUN}-summary.json").write_text(json.dumps(summary, indent=1))
+    (OUT / f"{RUN_NAME}-summary.json").write_text(json.dumps(summary, indent=1))
 
 
 def tiles_mode():
@@ -939,8 +939,8 @@ finally:
     for name in [n for n, _ in procs if not n.startswith("xvfb")] + ["second-instance"]:
         text = log_text(name)
         if text:
-            (OUT / f"{RUN}-{name}.log").write_text(text)
-    (OUT / f"{RUN}-results.json").write_text(json.dumps(results, indent=1))
+            (OUT / f"{RUN_NAME}-{name}.log").write_text(text)
+    (OUT / f"{RUN_NAME}-results.json").write_text(json.dumps(results, indent=1))
     passed = sum(r["ok"] for r in results)
     print(f"{passed}/{len(results)} checks passed in {time.monotonic() - started:.0f} s")
     every = [x for x in _earlier() if "check" in x]
