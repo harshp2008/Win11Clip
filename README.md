@@ -234,7 +234,7 @@ The open bugs are listed in [docs/experiments/STATUS.md](docs/experiments/STATUS
 
 - asks clipsync to ignore each paste from history and each emoji, symbol or kaomoji you place, so it is not sent out as a new copy (Settings: "Tell clipsync not to sync pastes"); after a picker paste the clipboard holds what it held before;
 - reads clipsync's status feed (Settings: "Show clipsync activity", read-only on clipsync's side):
-  - **an image arriving** from another device holds its place at the top of the list and turns into "Image did not arrive" after a timeout;
+  - **an image arriving** from another device holds its place at the top of the list from the moment it is sent (with a clipsync that has the `incoming` feed), is replaced by the image when it lands, and turns into "Image did not arrive" if clipsync gives it up;
   - **"from Pixel"** with the device's colour under items that came from another device;
   - **Send to devices** sends an item to your devices again: hold <kbd>Ctrl</kbd> and click it (the item under the pointer is outlined while Ctrl is held), or select it and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, or pick it from the item's "…" menu. The popup then says where it went ("Sent to Pixel") at its bottom edge, without moving the list.
 

@@ -77,16 +77,22 @@ item by kind (text or image) and time:
 | `flow` `dir: in` without `clip` | a device that does not confirm delivery: sent at delivery, before the clip lands | image: placeholder; then the next new item of that kind gets the device |
 | `flow` `dir: in` with `clip` | a device that confirms (every current clipsync daemon): sent only **after** the clip landed | no placeholder; credits the newest history item of that kind from the last 5 s, or the next one within 5 s |
 | `flow` `dir: out` | a copy made here went out | marks that history item as local: never credited to a device |
-| `incoming` (proposed, not in clipsync yet) | an image is announced before it is sent | placeholder; its later `flow in` is not taken for a second image |
+| `incoming` (clipsync with feature `incoming` 1) | one clip on its way, by its `id`: `sending` (the sender is uploading), `forwarding` (the hub passes it on), `writing`, `arrived`, or `failed` / `timed_out` | image: a placeholder from the first entry; it follows clipsync's state and timers (not Win11Clip's own); at `arrived` the next new image takes its place; `arrived` with `written: false` (already on the clipboard) just removes it; `failed` / `timed_out` show "Image did not arrive", and a late entry for it brings it back |
+| `incoming` with `from` as a plain id (the older proposed shape) | an image announced before it is sent | placeholder; its later `flow in` is not taken for a second image |
 
-**Limit, needs clipsync:** because a confirming device only hears `flow in` after the image
-landed, **placeholders do not show for images to current clipsync daemons yet.** clipsync
-already announces big images (≥ 256 KB) to the receiver before sending them, for its own
-"Syncing image..." notice (`clipsync/notices.py`), but not on the status feed. Putting that
-announce on the feed as
-`{"event":"incoming","v":1,"from":"<device id>","mime":"image/png","bytes":<n>}` (no hash, no
-content) is all Win11Clip needs; it already reads that event. That is a change in clipsync,
-not made here.
+The `incoming` event is clipsync-lab's
+[incoming-status-feed.md](https://github.com/harshp2008/clipsync-lab/blob/feat/incoming-signal/docs/design/incoming-status-feed.md)
+(branch `feat/incoming-signal`, 2026-12-30; not on clipsync-lab `main` yet). Tiles sort by the
+sender's order, so images copied together stay in order even when they finish out of order. On
+(re)connect the snapshot's `incoming` list gives the tiles still on their way; a new clipsync
+`session` (clipsync restarted) turns the ones it no longer lists into "did not arrive". While
+the feed is gone, tiles stay for 5 s, then fail. Until clipsync has the image only its size on
+the wire is known, so the tile shows about 9/16 of that (base64 and encryption), then the real
+size from `writing`.
+
+**Limit, needs clipsync:** with a clipsync without the `incoming` feature (before
+`feat/incoming-signal`), a confirming device only hears `flow in` after the image landed, so
+**no placeholder shows** for its images; the item simply appears with its device.
 
 **Limit, by design:** a clip from another device that lands within a second of a local copy of
 the same kind can, rarely, be credited to the wrong item. Win11Clip errs towards no credit.
@@ -98,7 +104,8 @@ never content. Send to devices sends only the item you chose.
 
 ## Testing
 
-- Unit tests: `src-tauri/src/clipsync_feed.rs` (feed model, 21 tests),
+- Unit tests: `src-tauri/src/clipsync_feed.rs` (feed model, 28 tests, 7 of them for
+  clipsync's `incoming` entries),
   `src-tauri/tests/clipsync_feed.rs` (socket reader against a fake socket),
   `src-tauri/tests/clipsync_notify.rs` (ignore-next and send-again).
 - Live check against a throwaway clipsync group:

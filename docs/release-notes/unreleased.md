@@ -53,5 +53,5 @@ Not released yet: what is on `master` after 0.7.6, plus this branch once merged.
 
 - On the first start the pictures move from `history.json` to `~/.local/share/win11clip/images/`. The old file is kept as `history.json.before-images` for 30 days. To go back to an older version, stop Win11Clip and copy that file over `history.json` first: an older version shows the moved pictures as empty.
 
-- Placeholders for incoming images need a clipsync that puts its image announce on the status feed; current clipsync does not yet, so for now the item simply appears when it lands (with its device).
+- Placeholders for incoming images need a clipsync with the `incoming` status feed (clipsync-lab PR #15, not released yet). With an older clipsync the item simply appears when it lands (with its device).
 - "Close on Background Typing" is gone from Settings: it never did anything (Win11Clip B29). Settings files that still have it load as before.

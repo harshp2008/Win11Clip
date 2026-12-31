@@ -3,12 +3,17 @@
 # group on this computer only: a relay and two daemons ("Test laptop", "Test phone") on
 # 127.0.0.1, each on its own virtual X display (Xvfb), with Win11Clip on the laptop's display.
 #
-#   scripts/clipsync-live/run.sh --binary PATH [--lab PATH] [--fake-feed] [--keep]
+#   scripts/clipsync-live/run.sh --binary PATH [--lab PATH] [--fake-feed | --slow] [--keep]
 #
 # --binary   a built win11clip-bin (src-tauri/target/release/win11clip-bin)
 # --lab      a clipsync checkout (default ../clipsync-lab); only read, nothing is written there
 # --fake-feed  instead of clipsync, a scripted feed that announces an image that never
 #            arrives: screenshots of the placeholder and of its failure
+# --slow     a large image (5.9 MB PNG) from the phone: clipsync's incoming feed must give a
+#            loading tile within 1 s of the copy, and the image must take its place. Needs a
+#            clipsync with the incoming feed and python-xlib installed (copied into the sandbox
+#            for the daemons' image helper). W11C_SIDE (1400) sets the image, W11C_TILE_WITHIN (1.0)
+#            the limit in seconds.
 # --keep     keep the sandbox folder (screenshots and logs are copied to out/ either way)
 # --slow-cli MS  the `clipsync` command waits MS ms before it starts, as Python does on a busy
 #            laptop (reproduces Win11Clip B44 with a build that runs the command)
@@ -31,6 +36,7 @@ while [ $# -gt 0 ]; do
     --binary) binary="$2"; shift 2 ;;
     --lab) lab="$2"; shift 2 ;;
     --fake-feed) mode="fake"; shift ;;
+    --slow) mode="slow"; shift ;;
     --keep) keep=1; shift ;;
     --slow-cli) slow_cli="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
